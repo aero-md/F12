@@ -1,9 +1,13 @@
 <script lang="ts">
-	import favicon from '$lib/assets/favicon.svg';
 	import '$lib/assets/theme.css';
-	import { i18n, windowsState, themeState } from '$lib/stores';
+	import { watchTabFavicon } from '$lib/favicon';
+	import { greetConsole } from '$lib/devConsole';
+	import { i18n } from '$lib/stores/i18n.svelte';
+	import { windowsState } from '$lib/stores/windows.svelte';
+	import { themeState } from '$lib/stores/theme.svelte';
 	import { wallpaperState } from '$lib/stores/wallpaper.svelte';
-	import { AppTaskbar } from '$lib/components';
+	import { isFirstRun } from '$lib/stores/firstRun';
+	import AppTaskbar from '$lib/components/Shared/AppTaskbar.svelte';
 	import StartMenu from '$lib/components/Shared/StartMenu.svelte';
 	import { onMount } from 'svelte';
 
@@ -13,10 +17,18 @@
 	let startMenuOpen = $state(false);
 
 	onMount(() => {
+		greetConsole();
 		themeState.init();
 		i18n.init();
 		windowsState.init();
 		wallpaperState.init();
+
+		// First visit: greet with the theme picker, centred and on top.
+		if (isFirstRun()) {
+			windowsState.open('welcome', { center: true, width: 460, height: 340 });
+		}
+
+		return watchTabFavicon();
 	});
 
 	// Sync wallpaper collection when theme changes
@@ -28,17 +40,20 @@
 	});
 </script>
 
+<!--
+	viewport and description live in app.html: there were two conflicting viewport tags, the
+	second of which also blocked pinch-zoom. Zoom is left enabled — an interface this small
+	needs it more than most.
+-->
 <svelte:head>
-	<link rel="icon" href={favicon} />
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-	<meta name="description" content="F12 — Interactive toolbox built with SvelteKit & Svelte 5" />
+	<link rel="icon" href="/favicon.svg" />
 </svelte:head>
 
 <div
 	class="desktop"
 	style="{bgStyle}"
 	role="presentation"
-	onmousedown={() => windowsState.unfocusAll()}
+	onpointerdown={() => windowsState.unfocusAll()}
 >
 	{@render children()}
 </div>
@@ -50,7 +65,7 @@
 	.desktop {
 		position: relative;
 		width: 100vw;
-		height: calc(100vh - var(--taskbar-height, 32px));
+		height: calc(100vh - var(--taskbar-height));
 		overflow: hidden;
 		background-size: cover;
 		background-position: center;

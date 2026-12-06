@@ -27,7 +27,18 @@ const iconKeyToFile: Record<ThemeId, Record<string, string>> = {
 		shutdown:     'shutdown',
 	},
 	win7aero: {
-		gears: 'gear',
+		about:        'about',
+		gears:        'gear',
+		converters:   'converters',
+		gameOfLife:   'gameoflife',
+		imageConvert: 'imageconvert',
+		wallpaper:    'wallpaper',
+		controlPanel: 'controlpanel',
+		minesweeper:  'minesweeper',
+		tetris:       'tetris',
+		pokemonQuiz:  'pokemonquiz',
+		shutdown:     'shutdown',
+		// No `start` entry: the Aero Start button is drawn from the orb background images
 	}
 };
 
@@ -36,6 +47,15 @@ function findUrl(icons: Record<string, string>, base: string, size: IconSize): s
 	const suffix = `/${base}_${size}.png`;
 	const key = Object.keys(icons).find(k => k.endsWith(suffix));
 	return key ? icons[key] : undefined;
+}
+
+/** Warn once per theme/key/size so a re-render doesn't spam the console */
+const warned = new Set<string>();
+function warnMissing(theme: ThemeId, key: string, size: IconSize) {
+	const id = `${theme}/${key}@${size}`;
+	if (warned.has(id)) return;
+	warned.add(id);
+	console.warn(`[icons] no "${key}" ${size}px icon for theme "${theme}" — using the default`);
 }
 
 const STORAGE_KEY = 'f12-theme';
@@ -75,6 +95,10 @@ function createThemeState() {
 				const url = findUrl(icons, fileBase, size);
 				if (url) return url;
 			}
+
+			// The fallback below never shows a broken image, which is also how missing
+			// icons went unnoticed for months. Say something in dev.
+			if (import.meta.env.DEV) warnMissing(current, key, size);
 
 			// 2. Fallback: default icon for the current theme
 			const fallback = findUrl(icons, 'default', size);

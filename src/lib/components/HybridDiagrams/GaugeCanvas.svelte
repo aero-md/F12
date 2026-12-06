@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { gears } from '$lib/stores';
+	import { gears } from '$lib/stores/gears.svelte';
+	import { createVisibility } from '$lib/utils/windowActive.svelte';
 
 	import bgSrc from '$lib/assets/GaugeDiagram/background.png';
 	import layoutSrc from '$lib/assets/GaugeDiagram/gauge-layout.png';
@@ -12,6 +13,9 @@
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let animId: number;
+	/** Set once the images have loaded; lets the visibility effect (re)start the loop. */
+	let startLoop: (() => void) | null = null;
+	const onScreen = createVisibility();
 
 	// Background native size
 	const W = 1281;
@@ -189,13 +193,53 @@
 				ctx.fillText(odoKm.toFixed(1), ODO_X, ODO_Y);
 				ctx.restore();
 
-				animId = requestAnimationFrame(draw);
 			}
 
-			animId = requestAnimationFrame(draw);
-		});
+				/**
+				 * Redrawing a 1281×819 canvas every frame is expensive, so we only do it when
+				 * something can have changed: the odometer is ticking up (speed ≠ 0) or one of
+				 * the displayed values moved. A parked car costs one cheap comparison per frame.
+				 */
+				function signature() {
+					return [
+						gears.iceRpm, gears.speedKmh,
+						showIceToWheels, showWheelsToIce, showIceToBattery,
+						showWheelsToBattery, showBatteryToWheels
+					].join('|');
+				}
 
-		return () => { mounted = false; cancelAnimationFrame(animId); };
+				let lastSig = '';
+				function frame() {
+					if (gears.speedKmh !== 0 || signature() !== lastSig) {
+						lastSig = signature();
+						draw();
+					} else {
+						// Nothing to draw, but keep the odometer's clock from jumping on resume
+						lastTime = performance.now();
+					}
+					animId = requestAnimationFrame(frame);
+				}
+
+				// The loop is owned by the $effect below, which starts and stops it with
+				// the window's visibility. Assets are ready, so hand it the driver.
+				startLoop = () => {
+					lastTime = performance.now();
+					lastSig = '';
+					animId = requestAnimationFrame(frame);
+				};
+				if (onScreen.value) startLoop();
+			});
+
+		return () => { mounted = false; startLoop = null; cancelAnimationFrame(animId); };
+	});
+
+	$effect(() => (canvas ? onScreen.observe(canvas) : undefined));
+
+	// Suspend the whole loop while the gauge is off screen (minimised window, mostly)
+	$effect(() => {
+		if (!onScreen.value) return;
+		startLoop?.();
+		return () => cancelAnimationFrame(animId);
 	});
 </script>
 

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- F12 — le favicon de suns.red, paramètres identiques : viewBox de 100, pas
+       de 20 unités, point de 14 (r=7), écart point à point de 6 u, #D3001F.
+       Seul le masque change. C'est le glyphe 5×5 qui désigne f12.suns.red dans
+       le tableau de redsunshome (projects.ts), repris bit pour bit — une
+       fenêtre : montants et traverses pleins, quatre carreaux évidés.
+         ●●●●●
+         ●·●·●
+         ●●●●●
+         ●·●·●
+         ●●●●●
+       21 points sur 25, comme chez suns.red : la trame est pleine (chaque
+       point plein a un voisin plein), donc à 16 px l'écart de 6 u — sous le
+       pixel — referme le dessin en un bloc plein, et la croix des carreaux
+       n'y survit qu'à partir de 24-32 px.
+       La teinte inactive n'est pas ici : elle est calculée dans
+       `src/lib/favicon.ts`, qui importe ce fichier et rejoue son #D3001F. Ne
+       pas passer la couleur en `currentColor` ni en variable, le reteintage
+       repose sur le littéral. -->
+  <g fill="#D3001F">
+    <circle cx="10" cy="10" r="7" />
+    <circle cx="30" cy="10" r="7" />
+    <circle cx="50" cy="10" r="7" />
+    <circle cx="70" cy="10" r="7" />
+    <circle cx="90" cy="10" r="7" />
+    <circle cx="10" cy="30" r="7" />
+    <circle cx="50" cy="30" r="7" />
+    <circle cx="90" cy="30" r="7" />
+    <circle cx="10" cy="50" r="7" />
+    <circle cx="30" cy="50" r="7" />
+    <circle cx="50" cy="50" r="7" />
+    <circle cx="70" cy="50" r="7" />
+    <circle cx="90" cy="50" r="7" />
+    <circle cx="10" cy="70" r="7" />
+    <circle cx="50" cy="70" r="7" />
+    <circle cx="90" cy="70" r="7" />
+    <circle cx="10" cy="90" r="7" />
+    <circle cx="30" cy="90" r="7" />
+    <circle cx="50" cy="90" r="7" />
+    <circle cx="70" cy="90" r="7" />
+    <circle cx="90" cy="90" r="7" />
+  </g>
+</svg>

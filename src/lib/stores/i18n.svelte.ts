@@ -32,6 +32,11 @@ function format(template: string, args?: Record<string, string | number>): strin
 	);
 }
 
+/** Keep <html lang> honest — it drives screen readers and the browser's own hyphenation */
+function applyLang(locale: Locale) {
+	if (typeof document !== 'undefined') document.documentElement.lang = locale;
+}
+
 function createI18nState() {
 	let current = $state<Locale>('fr');
 
@@ -49,11 +54,13 @@ function createI18nState() {
 			if (stored && stored in translations) {
 				current = stored;
 			}
+			applyLang(current);
 		},
 
 		setLocale(locale: Locale) {
 			current = locale;
 			localStorage.setItem(STORAGE_KEY, locale);
+			applyLang(locale);
 		},
 
 		/** Resolve a dot-path key and optionally format `{placeholder}` args. */

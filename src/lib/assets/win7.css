@@ -106,42 +106,6 @@
 		padding: 10px 14px;
 	}
 
-	.task-btn {
-		height: 38px;
-		border: 1px solid transparent;
-		border-radius: 2px;
-		padding: 0;
-		justify-content: center;
-		transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
-		position: relative;
-
-		&:hover:not(.active) {
-			background:
-				radial-gradient(circle at bottom, rgba(191,220,250,0.667) 5%, transparent 15%),
-				radial-gradient(circle at 0 50%, rgba(0,0,0,0.33), transparent),
-				radial-gradient(circle at 100% 50%, rgba(0,0,0,0.33), transparent),
-				radial-gradient(circle at 0 50%, rgba(255,255,255,0.33), transparent),
-				radial-gradient(circle at 100% 50%, rgba(255,255,255,0.33), transparent);
-			background-size: 100%, 1px, 1px, 1px, 1px, 100%;
-			background-repeat: no-repeat;
-			background-position-x: center, 0, calc(100% - 1px), 1px, 100%, center;
-		}
-
-		&.active {
-			border-color: rgba(0,0,0,0.53);
-			box-shadow: inset 0 0 0 1px rgba(255,255,255,0.667);
-			background:
-				linear-gradient(155deg, rgba(255,255,255,0.667), rgba(255,255,255,0) 40%),
-				radial-gradient(ellipse at bottom right, transparent, rgba(0,0,0,0.067) 64%, transparent 65%),
-				linear-gradient(rgba(255,255,255,0.53), rgba(255,255,255,0.13) 60%, rgba(255,255,255,0.6));
-			background-image: none;
-			background-size: unset;
-		}
-
-		&.active:hover {
-			background-color: rgba(255,255,255,0.33);
-		}
-
-
-	}
+	/* NB: `.task-btn` is styled in AppTaskbar.svelte — a copy lived here and never applied
+	   (component styles are scoped), so it was pure noise. Don't reintroduce it. */
 }

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { gears, sunMin, sunMax, carrierMin, carrierMax, RPM_FACTOR } from '$lib/stores';
+	import { gears, sunMin, sunMax, carrierMin, carrierMax, RPM_FACTOR } from '$lib/stores/gears.svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
+	import { createVisibility } from '$lib/utils/windowActive.svelte';
 
 	let sunAngle = $state(0);
 	let carrierAngle = $state(0);
-	let animationId: number;
 
 	// --- Module & tooth counts -------------------
 	const M = 3.5; // module (common)
@@ -204,17 +204,26 @@
 	const ringMeshOffset = 180 / Zr;
 
 	// --- Animation ------------------------------
-	onMount(() => {
+	// Only spin while the window is on screen and something is actually turning: a minimised
+	// window used to keep a full-rate rAF loop alive for nothing.
+	const onScreen = createVisibility();
+	let rootEl = $state<HTMLDivElement | null>(null);
+	$effect(() => (rootEl ? onScreen.observe(rootEl) : undefined));
+
+	let spinning = $derived(gears.sunSpeed !== 0 || gears.carrierSpeed !== 0);
+
+	$effect(() => {
+		if (!onScreen.value || !spinning) return;
+
 		let last = performance.now();
-		function frame(now: number) {
+		let id = requestAnimationFrame(function frame(now: number) {
 			const dt = (now - last) / 1000;
 			last = now;
 			sunAngle += gears.sunSpeed * 60 * dt;
 			carrierAngle += gears.carrierSpeed * 60 * dt;
-			animationId = requestAnimationFrame(frame);
-		}
-		animationId = requestAnimationFrame(frame);
-		return () => cancelAnimationFrame(animationId);
+			id = requestAnimationFrame(frame);
+		});
+		return () => cancelAnimationFrame(id);
 	});
 
 	// Derived rotation angles
@@ -319,7 +328,7 @@
 
 </script>
 
-<div class="gears-svg">
+<div class="gears-svg" bind:this={rootEl}>
 	<div class="whole-diagram-wrapper">
 		<div class="controls">
 			<div class="sliders-area">

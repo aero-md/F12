@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { windowsState } from '$lib/stores/windows.svelte';
-	import { programs } from '$lib/stores/programs.svelte';
+	import { programs } from '$lib/stores/programs';
 	import { themeState } from '$lib/stores/theme.svelte';
 
 	let { open = false, onclose }: { open: boolean; onclose: () => void } = $props();
@@ -99,7 +99,7 @@
 	/* =================== COMMON ========================== */
 	.start-menu {
 		position: fixed;
-		bottom: var(--taskbar-height, 32px);
+		bottom: var(--taskbar-height);
 		left: 0;
 		z-index: 10001;
 		font-family: 'MS Sans Serif', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -393,7 +393,6 @@
 					width: 16px;
 					height: 16px;
 					image-rendering: pixelated;
-					filter: brightness(2);
 				}
 			}
 

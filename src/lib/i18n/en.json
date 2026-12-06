@@ -5,26 +5,12 @@
 		"imgConvert": "Image Conversion",
 		"gameOfLife": "Game of Life",
 		"converters": "Unit converters",
-		"wallpaper": "Wallpaper",
 		"controlPanel": "Control Panel",
 		"personalization": "Personalization"
 	},
 	"about": {
-		"welcome": "Welcome to F12",
 		"subtitle": "Interactive toolbox",
-		"cardHybrid": "Interactive SVG visualization of a Toyota / Lexus epicyclic gear train with sliders and explanations.",
-		"cardImg": "Image conversion and manipulation directly in the browser.",
-		"cardLife": "Simulation of John Conway's famous cellular automaton.",
-		"cardConverters": "MPG ↔ L/100km and EUR ↔ USD fuel price converters.",
-		"cardGears": "Canvas rendering of a gear system with speed control."
-	},
-	"pageTitle": {
-		"about": "F12 — About",
-		"hybridDiagrams": "F12 — Mechanical Diagrams",
-		"imgConvert": "F12 — Image Conversion",
-		"gameOfLife": "F12 — Game of Life",
-		"converters": "F12 — Converters",
-		"gearsCanvas": "F12 — Gears Canvas"
+		"sourceCode": "Source code on GitHub"
 	},
 	"footer": {
 		"builtWith": "Built with SvelteKit & Svelte 5"
@@ -53,13 +39,6 @@
 		"fuelCostResult": "Cost for {distance} km",
 		"fuelCostResultMi": "Cost for {distance} miles"
 	},
-	"gearsCanvas": {
-		"title": "Gears — Canvas Approach",
-		"leftGear": "Left gear (driven)",
-		"rightGear": "Right gear (driver)",
-		"speed": "Speed: {value}",
-		"negativeHint": "Negative values = reversed rotation"
-	},
 	"gearsSvg": {
 		"title": "Epicyclic Gear Train — SVG",
 		"showExplanations": "Show explanations",
@@ -80,6 +59,21 @@
 	},
 	"lang": {
 		"switchLabel": "Language"
+	},
+	"welcome": {
+		"title": "Welcome to F12",
+		"intro": "Before you start, pick how the desktop should look. The Retro theme mimics Windows 95, the Aero theme mimics Windows 7.",
+		"hint": "You can change it at any time from:",
+		"path": "Start → Control Panel → Personalization",
+		"confirm": "OK"
+	},
+	"taskbar": {
+		"showDesktop": "Show desktop"
+	},
+	"tray": {
+		"showHidden": "Show hidden icons",
+		"network": "Network",
+		"volume": "Volume"
 	},
 	"startMenu": {
 		"start": "Start",
@@ -356,6 +350,27 @@
 		"theme": "Theme",
 		"wallpaper": "Wallpaper",
 		"retro": "Retro",
-		"aero": "Aero"
+		"aero": "Aero",
+		"chooseWallpaper": "Choose a wallpaper:"
+	},
+	"gameOfLife": {
+		"modeTitle": "Game of Life",
+		"modeIntro": "John Conway's cellular automaton. Pick a mode to begin.",
+		"normal": "Normal mode",
+		"normalDesc": "Conway's classic rules. The simulation starts right away.",
+		"advanced": "Advanced mode",
+		"advancedDesc": "Will let you change the birth and survival rules.",
+		"comingSoon": "soon",
+		"play": "Play",
+		"pause": "Pause",
+		"step": "Step",
+		"random": "Random",
+		"clear": "Clear",
+		"speed": "Speed",
+		"generation": "Generation",
+		"population": "Population",
+		"paintHint": "Click or drag on the grid to draw.",
+		"backToMenu": "Change mode",
+		"canvasLabel": "Game of Life grid"
 	}
 }

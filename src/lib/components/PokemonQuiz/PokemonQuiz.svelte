@@ -289,7 +289,11 @@
 		padding: 12px;
 		font-size: 12px;
 		min-height: 300px;
-		width: 350px;
+		/* Was a hard 350px, which overflowed a 360px-wide phone once the window frame
+		   was accounted for. Fluid up to the same intended width. */
+		width: 100%;
+		max-width: 350px;
+		box-sizing: border-box;
 		user-select: none;
 
 		/* --- Intro phase ----------------------- */

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { wallpaperState } from '$lib/stores/wallpaper.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
 
 	let current = $derived(wallpaperState.current);
 </script>
 
 <div class="wallpaper-picker">
-	<p class="picker-label">Choose a wallpaper:</p>
+	<p class="picker-label">{i18n.t('personalization.chooseWallpaper')}</p>
 	<div class="picker-grid">
 		{#each wallpaperState.wallpapers as wp (wp.id)}
 			<button

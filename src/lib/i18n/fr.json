@@ -5,26 +5,12 @@
 		"imgConvert": "Conversion d'images",
 		"gameOfLife": "Jeu de la vie",
 		"converters": "Convertisseurs d'unités",
-		"wallpaper": "Fond d'écran",
 		"controlPanel": "Panneau de configuration",
 		"personalization": "Personnalisation"
 	},
 	"about": {
-		"welcome": "Bienvenue sur F12",
 		"subtitle": "Boîte à outils interactive",
-		"cardHybrid": "Visualisation SVG interactive d'un train épicycloïdal Toyota / Lexus avec sliders et explications.",
-		"cardImg": "Conversion et manipulation d'images directement dans le navigateur.",
-		"cardLife": "Simulation du célèbre automate cellulaire de John Conway.",
-		"cardConverters": "Convertisseurs MPG ↔ L/100km et prix de carburant EUR ↔ USD.",
-		"cardGears": "Rendu canvas d'un système d'engrenages avec contrôle de vitesse."
-	},
-	"pageTitle": {
-		"about": "F12 — À propos",
-		"hybridDiagrams": "F12 — Diagrammes mécaniques",
-		"imgConvert": "F12 — Conversion d'images",
-		"gameOfLife": "F12 — Jeu de la vie",
-		"converters": "F12 — Convertisseurs",
-		"gearsCanvas": "F12 — Engrenages Canvas"
+		"sourceCode": "Code source sur GitHub"
 	},
 	"footer": {
 		"builtWith": "Construit avec SvelteKit & Svelte 5"
@@ -53,13 +39,6 @@
 		"fuelCostResult": "Coût pour {distance} km",
 		"fuelCostResultMi": "Coût pour {distance} miles"
 	},
-	"gearsCanvas": {
-		"title": "Engrenages — Approche Canvas",
-		"leftGear": "Engrenage gauche (entraîné)",
-		"rightGear": "Engrenage droit (moteur)",
-		"speed": "Vitesse : {value}",
-		"negativeHint": "Valeurs négatives = rotation inversée"
-	},
 	"gearsSvg": {
 		"title": "Train Épicycloïdal — SVG",
 		"showExplanations": "Afficher les explications",
@@ -80,6 +59,21 @@
 	},
 	"lang": {
 		"switchLabel": "Langue"
+	},
+	"welcome": {
+		"title": "Bienvenue sur F12",
+		"intro": "Avant de commencer, choisis l'apparence du bureau. Le thème Rétro imite Windows 95, le thème Aero imite Windows 7.",
+		"hint": "Tu pourras en changer à tout moment depuis :",
+		"path": "Démarrer → Panneau de configuration → Personnalisation",
+		"confirm": "Valider"
+	},
+	"taskbar": {
+		"showDesktop": "Afficher le Bureau"
+	},
+	"tray": {
+		"showHidden": "Afficher les icônes masquées",
+		"network": "Réseau",
+		"volume": "Volume"
 	},
 	"startMenu": {
 		"start": "Démarrer",
@@ -356,6 +350,27 @@
 		"theme": "Thème",
 		"wallpaper": "Fond d'écran",
 		"retro": "Rétro",
-		"aero": "Aero"
+		"aero": "Aero",
+		"chooseWallpaper": "Choisir un fond d'écran :"
+	},
+	"gameOfLife": {
+		"modeTitle": "Jeu de la vie",
+		"modeIntro": "L'automate cellulaire de John Conway. Choisis un mode pour commencer.",
+		"normal": "Mode normal",
+		"normalDesc": "Les règles classiques de Conway. La simulation démarre tout de suite.",
+		"advanced": "Mode avancé",
+		"advancedDesc": "Permettra de modifier les règles de naissance et de survie.",
+		"comingSoon": "bientôt",
+		"play": "Lancer",
+		"pause": "Pause",
+		"step": "Pas à pas",
+		"random": "Aléatoire",
+		"clear": "Effacer",
+		"speed": "Vitesse",
+		"generation": "Génération",
+		"population": "Population",
+		"paintHint": "Clique ou glisse sur la grille pour dessiner.",
+		"backToMenu": "Changer de mode",
+		"canvasLabel": "Grille du jeu de la vie"
 	}
 }

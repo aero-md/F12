@@ -56,6 +56,7 @@
 
 <style>
 	/* CSS refactorisé : nesting appliqué */
+	/* 20px is fine for a mouse; the mobile taskbar bumps it to a thumb-sized target below */
 	.lang-switcher {
 		position: relative;
 		display: inline-block;
@@ -181,7 +182,7 @@
 				linear-gradient(rgba(255, 255, 255, 0.70) 0%, rgba(255, 255, 255, 0) 40%),
 				linear-gradient(140deg, rgba(255, 255, 255, 0.33) 70px, transparent 100px),
 				linear-gradient(229deg, rgba(255, 255, 255, 0.33) 70px, transparent 100px),
-				color(from var(--window-background-color) srgb r g b / 0.5);
+				var(--window-background-translucent);
 
 			.dropdown-body {
 				border: 1px solid rgba(0, 0, 0, 0.667);
@@ -207,6 +208,17 @@
 					color: #1a1a1a;
 				}
 			}
+		}
+	}
+
+	/* =================== CIBLES TACTILES (mobile) =================== */
+	:global(.taskbar.mobile) .lang-switcher {
+		width: 36px;
+		height: 36px;
+
+		.dropdown li button {
+			padding: 10px 12px;
+			font-size: 14px;
 		}
 	}
 
