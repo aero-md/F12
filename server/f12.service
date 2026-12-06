@@ -1,0 +1,28 @@
+# Service systemd de f12.suns.red (voir DEPLOYMENT.md, « Bascule depuis l'ancienne installation »).
+# Installé une fois à la main : sudo cp /srv/f12/app/f12.service /etc/systemd/system/
+[Unit]
+Description=F12 - f12.suns.red (accueil, projets, /unlisted)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/f12/app
+ExecStart=/srv/f12/app/f12
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_NOLOGO=1
+Environment=DOTNET_EnableDiagnostics=0
+Restart=always
+RestartSec=5
+
+# Utilisateur jetable, lecture seule partout : le service ne fait que lire des fichiers.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadOnlyPaths=/srv/f12
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

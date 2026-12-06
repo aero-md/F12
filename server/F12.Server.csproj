@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Pas de dépendance à ICU sur le Pi : aucun besoin de culture ici. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Le binaire linux s'appelle f12 (/srv/f12/app/f12). -->
+    <AssemblyName>f12</AssemblyName>
+    <RootNamespace>F12</RootNamespace>
+    <!-- Les tests ont leur propre projet dans tests/ : ni compilés ici, ni publiés. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+</Project>
