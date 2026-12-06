@@ -1,0 +1,195 @@
+/* Styles de la scène : ouvrier scène.
+   Palette de base : :root dans css/style.css (non modifiée ici).
+   Couleurs propres à la scène : variables --bq-* posées sur le conteneur. */
+.bq-host {
+  --bq-sky-top: #040b15;
+  --bq-sky-low: #143352;
+  --bq-aurora-a: #56f0b4;
+  --bq-aurora-b: #8f7dff;
+  --bq-star: #fff8e1;
+  --bq-snow: #ffffff;
+  --bq-ice-deep: #3d7ea8;
+  --bq-crack: #2f5f80;
+  --bq-foam: #d6f0ff;
+  --bq-peng: #17212c;
+  --bq-peng-belly: #fbfdff;
+  --bq-peng-eye: #0b141d;
+  --bq-beak: #ff9f1c;
+  --bq-blush: #ff8fa3;
+  --bq-tear: #59b7ff;
+  --bq-warm: #ffcf7a;
+  --bq-coin-rim: #c98600;
+  position: relative;
+  overflow: hidden;
+  background: var(--night);
+}
+
+.bq-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Décor ---------- */
+.bq-star { fill: var(--bq-star); }
+.bq-twinkle { animation: bq-twinkle 3.4s ease-in-out infinite alternate; }
+
+.bq-aurora > path {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bq-aurora 17s ease-in-out infinite alternate;
+}
+.bq-aurora > path:nth-child(2) { animation-duration: 23s; animation-delay: -6s; }
+.bq-aurora > path:nth-child(3) { animation-duration: 29s; animation-delay: -12s; }
+
+.bq-ray { animation: bq-ray 9s ease-in-out infinite alternate; }
+.bq-sea-top { fill: var(--sea); }
+.bq-wave-back { animation: bq-drift-r 9s linear infinite; }
+.bq-wave-front { animation: bq-drift-l 6s linear infinite; }
+.bq-wave-line { fill: none; stroke: var(--bq-foam); stroke-width: 1.3; opacity: 0.4; }
+.bq-shimmer {
+  fill: none;
+  stroke: var(--bq-foam);
+  stroke-linecap: round;
+  animation: bq-drift-l 11s linear infinite;
+}
+
+.bq-snow { fill: var(--bq-snow); }
+.bq-shore-line { fill: none; stroke: var(--ice-shade); stroke-width: 1.4; stroke-linecap: round; opacity: 0.55; }
+.bq-igloo { fill: var(--ice); stroke: var(--ice-shade); stroke-width: 1.2; }
+.bq-igloo-line { fill: none; stroke: var(--ice-shade); stroke-width: 1.1; stroke-linecap: round; }
+.bq-door { fill: var(--night); }
+.bq-door-glow { fill: var(--bq-warm); opacity: 0.35; }
+
+/* ---------- Icebergs ---------- */
+.bq-facet { fill: var(--ice-shade); opacity: 0.3; }
+.bq-glint { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: 0.6; }
+.bq-cracks path {
+  fill: none;
+  stroke: var(--bq-crack);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bq-label { transition: opacity 0.35s; }
+.bq-label-pill {
+  fill: var(--sea-deep);
+  fill-opacity: 0.82;
+  stroke: var(--ice-shade);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  transition: fill 0.3s;
+}
+.bq-label-text {
+  fill: var(--ink);
+  font: 700 18px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.bq-label-glow {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bq-marker {
+  display: none;
+  fill: var(--gold);
+  fill-opacity: 0.18;
+  stroke: var(--gold);
+  stroke-width: 1.4;
+  stroke-dasharray: 3.5 3;
+}
+
+/* prochain iceberg : mis en avant */
+.is-next .bq-label-pill { fill: var(--gold); fill-opacity: 1; stroke: #fff; stroke-opacity: 0.8; }
+.is-next .bq-label-text { fill: var(--night); }
+.is-next .bq-label-glow { animation: bq-glow 1.6s ease-out infinite; }
+.is-next .bq-marker { display: inline; animation: bq-pulse 1.6s ease-in-out infinite; }
+/* iceberg occupé : multiplicateur acquis */
+.is-current .bq-label-pill { stroke: var(--gold); stroke-opacity: 0.7; }
+.is-current .bq-label-text { fill: var(--gold); }
+/* icebergs franchis : grisés */
+.is-passed .bq-label { opacity: 0.5; }
+.is-passed .bq-label-text { fill: var(--muted); }
+.is-broken .bq-label { opacity: 0; }
+
+/* ---------- Pingouin ---------- */
+.bq-pd { fill: var(--bq-peng); }
+.bq-pw { fill: var(--bq-peng-belly); }
+.bq-beak,
+.bq-feet { fill: var(--bq-beak); }
+.bq-blush { fill: var(--bq-blush); opacity: 0.5; }
+.bq-eye { fill: var(--bq-peng-eye); }
+.bq-eye-hl { fill: #fff; }
+.bq-eye-line {
+  fill: none;
+  stroke: var(--bq-peng-eye);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bq-sweat { fill: var(--bq-foam); }
+.bq-tear { fill: var(--bq-tear); animation: bq-drip 1.8s ease-in infinite; }
+
+/* humeurs : un seul jeu d'yeux visible à la fois */
+.bq-m { display: none; }
+.bq-peng[data-mood="idle"] .bq-m-idle,
+.bq-peng[data-mood="happy"] .bq-m-happy,
+.bq-peng[data-mood="alarmed"] .bq-m-alarmed,
+.bq-peng[data-mood="sad"] .bq-m-sad { display: inline; }
+
+/* ---------- Effets ---------- */
+.bq-ring { fill: none; stroke: var(--bq-foam); stroke-width: 1.4; opacity: 0.5; }
+.bq-p-snow { fill: var(--bq-snow); }
+.bq-p-drop,
+.bq-p-foam { fill: var(--bq-foam); }
+.bq-p-ripple { fill: none; stroke: var(--bq-foam); }
+.bq-p-chip { fill: var(--ice); }
+.bq-p-star,
+.bq-p-coin { fill: var(--gold); }
+.bq-p-coin-rim { fill: none; stroke: var(--bq-coin-rim); stroke-width: 0.16; }
+.bq-p-bang {
+  fill: var(--gold);
+  font: 800 22px var(--font);
+  paint-order: stroke;
+  stroke: var(--night);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* ---------- Mouvement réduit ----------
+   .bq-rm est posée par js/scene.js d'après prefers-reduced-motion ; la media query couvre le
+   moment où le script n'a pas encore tourné. */
+.bq-rm .bq-svg *,
+.bq-rm .bq-svg *::before { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .bq-svg * { animation: none !important; transition: none !important; }
+}
+
+@keyframes bq-twinkle { from { opacity: 0.2; } to { opacity: 0.95; } }
+@keyframes bq-aurora {
+  from { opacity: 0.4; transform: translateX(-24px) skewX(-5deg); }
+  to { opacity: 0.85; transform: translateX(24px) skewX(5deg); }
+}
+@keyframes bq-ray { from { opacity: 0.35; } to { opacity: 1; } }
+/* translations = longueurs d'onde WAVE_FRONT (80) et WAVE_BACK (96) de js/scene.js */
+@keyframes bq-drift-l { from { transform: translateX(0); } to { transform: translateX(-80px); } }
+@keyframes bq-drift-r { from { transform: translateX(-96px); } to { transform: translateX(0); } }
+@keyframes bq-glow {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35, 1.7); }
+}
+@keyframes bq-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes bq-drip {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(7px); opacity: 0; }
+}

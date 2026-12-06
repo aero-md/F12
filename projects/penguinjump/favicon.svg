@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Banquise : le pingouin de face sur sa banquise. Couleurs de la palette du
+       jeu (css/style.css et css/scene.css, variables sans leur double tiret,
+       interdit dans un commentaire XML) : fond bq-ice-deep, glace ice et
+       ice-shade, corps bq-peng, ventre bq-peng-belly, bec et pattes bq-beak.
+       Fond plein et coins arrondis pour rester lisible sur un onglet clair
+       comme sombre. À 16 px il reste une silhouette sombre à ventre blanc et
+       bec orange ; les yeux n'apparaissent qu'à partir de 32 px. -->
+  <defs>
+    <clipPath id="tile"><rect width="32" height="32" rx="6"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="32" height="32" fill="#3d7ea8"/>
+    <path d="M0 25 32 23V32H0Z" fill="#e8f4fb"/>
+    <path d="M0 25 32 23" fill="none" stroke="#9cc7e0"/>
+    <ellipse cx="12.2" cy="27" rx="2.8" ry="1.4" fill="#ff9f1c"/>
+    <ellipse cx="19.8" cy="26.6" rx="2.8" ry="1.4" fill="#ff9f1c"/>
+    <ellipse cx="16" cy="15" rx="9.2" ry="11.8" fill="#17212c"/>
+    <ellipse cx="16" cy="18.9" rx="6" ry="7.7" fill="#fbfdff"/>
+    <circle cx="12.9" cy="9.6" r="1.8" fill="#fbfdff"/>
+    <circle cx="19.1" cy="9.6" r="1.8" fill="#fbfdff"/>
+    <circle cx="13.2" cy="9.8" r="0.85" fill="#0b141d"/>
+    <circle cx="18.8" cy="9.8" r="0.85" fill="#0b141d"/>
+    <path d="M13.9 11.9H18.1L16 15.3Z" fill="#ff9f1c"/>
+  </g>
+</svg>

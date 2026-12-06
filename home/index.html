@@ -1,0 +1,118 @@
+<!doctype html>
+<!-- Accueil de f12.suns.red. Page statique, sans build ni ressource externe :
+     servie à `/`, ses fichiers sous `/assets/`. La liste des projets vient de
+     GET /api/projects (voir CONTRACT.md à la racine du dépôt). Le texte écrit
+     ici est l'anglais de repli ; assets/home.js le remplace par le français
+     quand navigator.language le demande. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eff0f1">
+  <title>F12</title>
+  <meta name="description" content="F12 — a directory of creations on suns.red: small apps, games and experiments." data-i18n-content="meta.description">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/home.css">
+  <script>
+    // Avant le premier paint : thème (clair par défaut, la préférence système
+    // n'est pas consultée) et langue (fr si navigator.language le dit, sinon
+    // anglais). Inline pour qu'un visiteur en sombre ne prenne pas un flash clair.
+    (function () {
+      var d = document.documentElement, t = 'light';
+      try { if (localStorage.getItem('home.theme') === 'dark') t = 'dark'; } catch (e) {}
+      d.setAttribute('data-theme', t);
+      if (t === 'dark') {
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', '#0e1013');
+      }
+      d.lang = /^fr\b/i.test(navigator.language || '') ? 'fr' : 'en';
+    })();
+  </script>
+  <script src="/assets/home.js" defer></script>
+</head>
+<body>
+  <div class="sheet">
+    <div class="dots" aria-hidden="true"></div>
+    <span class="xh xh-tl" aria-hidden="true"></span>
+    <span class="xh xh-tr" aria-hidden="true"></span>
+    <span class="xh xh-bl" aria-hidden="true"></span>
+    <span class="xh xh-br" aria-hidden="true"></span>
+
+    <div class="frame">
+      <header class="head">
+        <h1 class="mark">
+          <!-- Wordmark en matrice de points, 3 caractères 5×7 et une colonne
+               d'écart : 17×7 points, pas de 10 unités. Les points éteints
+               (motif) montrent la matrice entière, les allumés dessinent :
+                 ●●●●● · ··●·· · ·●●●·
+                 ●···· · ·●●·· · ●···●
+                 ●···· · ●·●·· · ····●
+                 ●●●●· · ··●·· · ···●·
+                 ●···· · ··●·· · ··●··
+                 ●···· · ··●·· · ·●···
+                 ●···· · ●●●●● · ●●●●●
+               Hauteur rendue 70 px (56 px sur mobile) : le pas tombe sur 10 ou
+               8 px entiers. -->
+          <svg class="matrix" viewBox="0 0 170 70" role="img" aria-label="F12">
+            <defs>
+              <pattern id="matrix-off" width="10" height="10" patternUnits="userSpaceOnUse">
+                <circle class="off" cx="5" cy="5" r="3.6"/>
+              </pattern>
+            </defs>
+            <rect width="170" height="70" fill="url(#matrix-off)"/>
+            <g class="on"><circle cx="5" cy="5" r="3.6"/><circle cx="15" cy="5" r="3.6"/><circle cx="25" cy="5" r="3.6"/><circle cx="35" cy="5" r="3.6"/><circle cx="45" cy="5" r="3.6"/><circle cx="5" cy="15" r="3.6"/><circle cx="5" cy="25" r="3.6"/><circle cx="5" cy="35" r="3.6"/><circle cx="15" cy="35" r="3.6"/><circle cx="25" cy="35" r="3.6"/><circle cx="35" cy="35" r="3.6"/><circle cx="5" cy="45" r="3.6"/><circle cx="5" cy="55" r="3.6"/><circle cx="5" cy="65" r="3.6"/><circle cx="85" cy="5" r="3.6"/><circle cx="75" cy="15" r="3.6"/><circle cx="85" cy="15" r="3.6"/><circle cx="65" cy="25" r="3.6"/><circle cx="85" cy="25" r="3.6"/><circle cx="85" cy="35" r="3.6"/><circle cx="85" cy="45" r="3.6"/><circle cx="85" cy="55" r="3.6"/><circle cx="65" cy="65" r="3.6"/><circle cx="75" cy="65" r="3.6"/><circle cx="85" cy="65" r="3.6"/><circle cx="95" cy="65" r="3.6"/><circle cx="105" cy="65" r="3.6"/><circle cx="135" cy="5" r="3.6"/><circle cx="145" cy="5" r="3.6"/><circle cx="155" cy="5" r="3.6"/><circle cx="125" cy="15" r="3.6"/><circle cx="165" cy="15" r="3.6"/><circle cx="165" cy="25" r="3.6"/><circle cx="155" cy="35" r="3.6"/><circle cx="145" cy="45" r="3.6"/><circle cx="135" cy="55" r="3.6"/><circle cx="125" cy="65" r="3.6"/><circle cx="135" cy="65" r="3.6"/><circle cx="145" cy="65" r="3.6"/><circle cx="155" cy="65" r="3.6"/><circle cx="165" cy="65" r="3.6"/></g>
+          </svg>
+        </h1>
+
+        <div class="head-meta">
+          <p data-i18n="head.kicker">Directory of creations</p>
+          <p><span data-i18n="head.entries">Entries</span><span class="sep" data-i18n="sep">: </span><span id="count" class="num">[--]</span></p>
+          <p class="api" id="api" data-api="loading">
+            <span data-i18n="head.api">API</span><span class="sep" data-i18n="sep">: </span><i class="pip" aria-hidden="true"></i><span id="api-label" data-i18n="api.loading">Loading</span>
+          </p>
+        </div>
+      </header>
+
+      <section class="table" aria-labelledby="table-title">
+        <h2 class="sr" id="table-title" data-i18n="table.label">Projects</h2>
+
+        <div class="colhead" aria-hidden="true">
+          <span data-i18n="col.ref">Ref</span>
+          <span></span>
+          <span data-i18n="col.project">Project</span>
+          <span data-i18n="col.description">Description</span>
+          <span data-i18n="col.date">Date</span>
+          <span></span>
+        </div>
+
+        <ol class="list" id="list" hidden></ol>
+
+        <div class="state" id="state" data-state="loading" role="status" aria-live="polite">
+          <p class="state-code">
+            <span class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span id="state-code" data-i18n="state.loading.code">(Loading)</span>
+          </p>
+          <p class="state-text" id="state-text" data-i18n="state.loading.text">Reading /api/projects…</p>
+          <button class="btn" type="button" id="retry" data-i18n="state.retry" hidden>Retry</button>
+        </div>
+
+        <noscript>
+          <div class="state">
+            <p class="state-code">(JavaScript)</p>
+            <p class="state-text">JavaScript is required to list the projects. · JavaScript est nécessaire pour lister les projets.</p>
+          </div>
+        </noscript>
+      </section>
+
+      <footer class="legend">
+        <button class="btn theme" type="button" id="theme">
+          <span class="theme-icon" aria-hidden="true"></span>
+          <span id="theme-label">Theme: Light</span>
+          <span class="sr" data-i18n="theme.toggle">— toggle</span>
+        </button>
+        <a class="sig" href="https://suns.red">suns.red</a>
+      </footer>
+    </div>
+  </div>
+</body>
+</html>

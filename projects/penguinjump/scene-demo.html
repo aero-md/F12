@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banquise, démo de la scène</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/scene.css">
+  <style>
+    /* Styles propres à cette page de démo. */
+    .demo { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .demo h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    .demo p { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+    .demo code { color: var(--ink); }
+    .frame { margin: 0 auto 12px; border: 1px solid #ffffff22; border-radius: var(--radius); overflow: hidden; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .row > span { color: var(--muted); font-size: 0.85rem; }
+    .demo button {
+      font: inherit; font-size: 0.9rem; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+      border: 1px solid #ffffff33; background: var(--sea-deep); color: var(--ink);
+    }
+    .demo button:hover:not(:disabled) { border-color: var(--ice-shade); }
+    .demo button:disabled { opacity: 0.4; cursor: default; }
+    .demo button.primary { background: var(--ok); border-color: transparent; }
+    .demo button.danger { background: var(--danger); border-color: transparent; }
+    .demo button.gold { background: var(--gold); color: var(--night); border-color: transparent; }
+    .demo a { color: var(--ice-shade); font-size: 0.85rem; }
+    #status { color: var(--ink); font-variant-numeric: tabular-nums; }
+    #log {
+      margin: 0; padding: 10px; max-height: 260px; overflow: auto; font-size: 0.8rem; line-height: 1.45;
+      background: #00000040; border-radius: 8px; color: var(--muted); white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="demo">
+    <h1>Banquise · démo de la scène</h1>
+    <p>Teste <code>js/scene.js</code> seul, sans la logique du jeu : c'est la page qui décide si l'iceberg cède.</p>
+
+    <div class="frame" id="frame"><div class="scene" id="scene"></div></div>
+
+    <div class="row">
+      <button class="primary" data-act="ok">Sauter (ok)</button>
+      <button class="danger" data-act="break">Sauter (casse)</button>
+      <button class="gold" data-act="cash">Encaisser</button>
+      <button data-act="reset">Reset</button>
+      <button data-act="midreset" title="Lance un saut qui casse puis reset au bout de 0,5 s">Reset en plein saut</button>
+      <button data-act="auto" title="Enchaîne toutes les situations et vérifie les durées (~1 min)">Test auto</button>
+    </div>
+    <div class="row">
+      <span>Largeur :</span>
+      <button data-w="360">360 px</button>
+      <button data-w="480">480 px</button>
+      <button data-w="768">768 px</button>
+      <button data-w="1280">1280 px</button>
+      <button data-w="">100 %</button>
+      <span>·</span>
+      <a id="rm-link" href="?reduced">Simuler prefers-reduced-motion</a>
+    </div>
+    <p id="status"></p>
+    <pre id="log"></pre>
+  </main>
+
+  <script>
+    // Démo uniquement : ?reduced fait croire à js/scene.js que prefers-reduced-motion est actif.
+    if (/[?&]reduced\b/.test(location.search)) {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q) =>
+        /prefers-reduced-motion/.test(q)
+          ? { matches: true, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }
+          : real(q);
+    }
+  </script>
+  <script src="js/scene.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const COUNT = 7;
+      const LIMIT = { jump: 1500, fall: 2500, cash: 1500 }; // durées max du contrat (ms)
+      const SLACK = 120; // tolérance (images, minuteries)
+      const reduced = /[?&]reduced\b/.test(location.search);
+      const $ = (s) => document.querySelector(s);
+      const labels = Array.from({ length: COUNT }, (_, i) => "×" + (1.5 ** (i + 1)).toFixed(2).replace(".", ","));
+      const scene = Banquise.createScene($("#scene"), { count: COUNT, labels });
+
+      $("#rm-link").href = reduced ? "?" : "?reduced";
+      $("#rm-link").textContent = reduced ? "Revenir au mouvement normal" : "Simuler prefers-reduced-motion";
+
+      // Erreurs et avertissements comptés, pour le test auto.
+      let errors = 0;
+      let warns = 0;
+      const origError = console.error.bind(console);
+      const origWarn = console.warn.bind(console);
+      console.error = (...a) => { errors++; log("console.error : " + a.join(" ")); origError(...a); };
+      console.warn = (...a) => { warns++; log("console.warn : " + a.join(" ")); origWarn(...a); };
+      addEventListener("error", (e) => { errors++; log("ERREUR : " + e.message); });
+      addEventListener("unhandledrejection", (e) => { errors++; log("REJET : " + e.reason); });
+
+      let pos = 0, fallen = false, cashed = false, busy = false, auto = false, round = 0;
+      const logEl = $("#log");
+      function log(msg) {
+        const t = new Date().toLocaleTimeString("fr-FR");
+        logEl.textContent = `${t}  ${msg}\n` + logEl.textContent;
+      }
+      const btn = (a) => $(`[data-act="${a}"]`);
+
+      function sync() {
+        const canJump = !busy && !auto && !fallen && !cashed && pos < COUNT;
+        btn("ok").disabled = !canJump;
+        btn("break").disabled = !canJump;
+        btn("midreset").disabled = !canJump;
+        btn("cash").disabled = busy || auto || fallen || cashed || pos === 0;
+        btn("reset").disabled = auto;
+        btn("auto").disabled = busy || auto;
+        const where = pos === 0 ? "rive" : `iceberg ${pos} (${labels[pos - 1]})`;
+        $("#status").textContent =
+          `Position : ${where}` + (fallen ? " · à l'eau" : "") + (cashed ? " · encaissé" : "") +
+          (busy ? " · animation…" : "") + (reduced ? " · mouvement réduit simulé" : "");
+      }
+
+      /** Attend une promesse de la scène ; null si un reset est passé entre-temps. */
+      async function run(label, promise) {
+        const r = round;
+        busy = true;
+        sync();
+        const t0 = performance.now();
+        await promise;
+        const ms = Math.round(performance.now() - t0);
+        if (r !== round) {
+          log(`${label} : interrompu par reset, promesse résolue après ${ms} ms`);
+          return null;
+        }
+        busy = false;
+        log(`${label} : ${ms} ms`);
+        sync();
+        return ms;
+      }
+
+      async function doJump(breaks) {
+        const to = pos + 1;
+        const ms = await run(`saut → ${to}${breaks ? " (casse)" : ""}`, scene.jump(to, breaks));
+        if (ms === null) return null;
+        pos = to;
+        fallen = breaks;
+        sync();
+        if (!breaks && pos === COUNT) return [ms, await doCash("encaissement auto (7e)")];
+        return [ms];
+      }
+
+      async function doCash(label = "encaisser") {
+        const ms = await run(label, scene.cashOut());
+        if (ms !== null) { cashed = true; sync(); }
+        return ms;
+      }
+
+      function doReset() {
+        round++;
+        busy = false;
+        pos = 0; fallen = false; cashed = false;
+        scene.reset();
+        log("reset");
+        sync();
+      }
+
+      btn("ok").onclick = () => doJump(false);
+      btn("break").onclick = () => doJump(true);
+      btn("cash").onclick = () => doCash();
+      btn("reset").onclick = doReset;
+      btn("midreset").onclick = () => {
+        doJump(true);
+        setTimeout(doReset, 500);
+      };
+      for (const b of document.querySelectorAll("[data-w]")) {
+        b.onclick = () => { $("#frame").style.maxWidth = b.dataset.w ? b.dataset.w + "px" : ""; };
+      }
+
+      // ---------- Test auto ----------
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      btn("auto").onclick = async () => {
+        auto = true;
+        sync();
+        const e0 = errors, w0 = warns;
+        const fails = [];
+        let checks = 0;
+        const check = (ok, what) => { checks++; if (!ok) { fails.push(what); log("ÉCHEC : " + what); } };
+        const within = (ms, max, what) => check(ms !== null && ms <= max + SLACK, `${what} : ${ms} ms (max ${max})`);
+        log("— test auto : début —");
+
+        // 1. 7 sauts réussis puis encaissement automatique
+        doReset();
+        for (let i = 1; i <= COUNT; i++) {
+          const r = await doJump(false);
+          within(r && r[0], LIMIT.jump, `saut ${i}`);
+          if (i === COUNT) within(r && r[1], LIMIT.cash, "encaissement auto");
+        }
+        await sleep(300);
+
+        // 2. chute sur chaque iceberg
+        for (let k = 1; k <= COUNT; k++) {
+          doReset();
+          for (let i = 1; i < k; i++) await doJump(false);
+          const r = await doJump(true);
+          within(r && r[0], LIMIT.fall, `chute sur l'iceberg ${k}`);
+          await sleep(350);
+        }
+
+        // 3. encaissement en cours de route
+        doReset();
+        for (let i = 1; i <= 3; i++) await doJump(false);
+        within(await doCash("encaisser à l'iceberg 3"), LIMIT.cash, "encaisser à l'iceberg 3");
+        await sleep(300);
+
+        // 4. reset en plein saut (ok et casse, à divers moments) : la promesse doit se résoudre
+        for (const [breaks, delay] of [[false, 120], [false, 600], [true, 300], [true, 1100], [true, 1900]]) {
+          doReset();
+          await doJump(false);
+          const p = scene.jump(2, breaks);
+          let done = false;
+          p.then(() => { done = true; });
+          await sleep(delay);
+          doReset();
+          await sleep(30);
+          check(done, `reset à ${delay} ms d'un saut${breaks ? " qui casse" : ""} : promesse résolue`);
+          await sleep(250);
+        }
+
+        // 5. reset en pleine célébration
+        doReset();
+        await doJump(false);
+        {
+          const p = scene.cashOut();
+          let done = false;
+          p.then(() => { done = true; });
+          await sleep(400);
+          doReset();
+          await sleep(30);
+          check(done, "reset en pleine célébration : promesse résolue");
+        }
+
+        // 6. appels hors contrat : avertissement, promesse résolue tout de suite
+        doReset();
+        await doJump(true);
+        {
+          const w = warns;
+          const t0 = performance.now();
+          await scene.jump(2, false);
+          check(warns === w + 1 && performance.now() - t0 < 50, "jump après une chute : avertit et se résout");
+        }
+        doReset();
+
+        const errs = errors - e0;
+        check(errs === 0, `erreurs console pendant le test : ${errs}`);
+        log(`— test auto : ${checks - fails.length}/${checks} OK` + (fails.length ? `, échecs : ${fails.join(" | ")}` : "") +
+          ` · avertissements attendus : ${warns - w0} —`);
+        window.__bqAuto = { checks, fails, errors: errs };
+        auto = false;
+        sync();
+      };
+
+      sync();
+      log("prêt" + (reduced ? " (mouvement réduit simulé)" : ""));
+    })();
+  </script>
+</body>
+</html>

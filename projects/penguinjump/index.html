@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1d2e">
+  <title>Banquise</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/scene.css">
+  <script src="js/game.js" defer></script>
+  <script src="js/scene.js" defer></script>
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="hud" id="hud">
+      <div class="hud-top">
+        <h1 class="brand">Banquise</h1>
+        <!-- Seul lien absolu du jeu, exprès : l'accueil de f12.suns.red. -->
+        <a class="home-link" href="/" aria-label="Retour à l’accueil F12"><span aria-hidden="true">←</span> F12</a>
+      </div>
+      <dl class="stats">
+        <div class="stat stat-balance"><dt>Solde</dt><dd id="hud-balance">—</dd></div>
+        <div class="stat stat-stake"><dt>Mise</dt><dd id="hud-stake">—</dd></div>
+        <div class="stat stat-small"><dt>Sauts</dt><dd><span id="hud-n">0</span>/<span id="hud-count">7</span></dd></div>
+        <div class="stat stat-small"><dt>Multi.</dt><dd id="hud-mult">—</dd></div>
+        <div class="stat stat-small"><dt>Survie</dt><dd id="hud-survival" title="Chance de survie du prochain saut">—</dd></div>
+        <div class="stat stat-cash"><dt>Encaisser maintenant</dt><dd id="hud-cash">—</dd></div>
+        <div class="stat stat-next"><dt>Si le saut passe</dt><dd id="hud-next">—</dd></div>
+      </dl>
+    </header>
+
+    <div class="scene" id="scene"><!-- rempli par js/scene.js (ouvrier scène) --></div>
+
+    <section class="controls" id="controls" aria-label="Commandes">
+      <p class="message" id="message" role="status" aria-live="polite"></p>
+
+      <form class="stake" id="stake-form" autocomplete="off" novalidate>
+        <label class="stake-label" for="stake-input">Mise ($)</label>
+        <div class="stake-row">
+          <button type="button" class="chip" data-stake="half" aria-label="Diviser la mise par deux">½</button>
+          <input class="stake-input" id="stake-input" type="text" inputmode="numeric" enterkeyhint="done"
+                 spellcheck="false" aria-describedby="stake-error">
+          <button type="button" class="chip" data-stake="double" aria-label="Doubler la mise">×2</button>
+          <button type="button" class="chip" data-stake="max" aria-label="Miser tout le solde">Max</button>
+        </div>
+        <p class="stake-error" id="stake-error"></p>
+      </form>
+
+      <div class="actions">
+        <button type="button" class="btn btn-jump" id="btn-jump">Sauter</button>
+        <button type="button" class="btn btn-cash" id="btn-cash">Encaisser</button>
+        <button type="button" class="btn btn-replay" id="btn-replay" hidden>Rejouer</button>
+        <button type="button" class="btn btn-refill" id="btn-refill" hidden>Recharger 1 000 $</button>
+      </div>
+
+      <p class="hint"><kbd>Espace</kbd> sauter · <kbd>Entrée</kbd> encaisser / rejouer</p>
+    </section>
+  </main>
+</body>
+</html>

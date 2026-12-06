@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- F12 — copie de projects/win7/static/favicon.svg, à garder identique.
+       Le favicon de suns.red, paramètres identiques : viewBox de 100, pas de
+       20 unités, point de 14 (r=7), écart point à point de 6 u, #D3001F.
+       C'est le glyphe 5×5 qui désigne f12.suns.red dans le tableau de
+       redsunshome — une fenêtre : montants et traverses pleins, quatre
+       carreaux évidés.
+         ●●●●●
+         ●·●·●
+         ●●●●●
+         ●·●·●
+         ●●●●●
+       21 points sur 25 : à 16 px l'écart de 6 u — sous le pixel — referme le
+       dessin en un bloc plein, la croix des carreaux n'y survit qu'à partir
+       de 24-32 px. -->
+  <g fill="#D3001F">
+    <circle cx="10" cy="10" r="7" />
+    <circle cx="30" cy="10" r="7" />
+    <circle cx="50" cy="10" r="7" />
+    <circle cx="70" cy="10" r="7" />
+    <circle cx="90" cy="10" r="7" />
+    <circle cx="10" cy="30" r="7" />
+    <circle cx="50" cy="30" r="7" />
+    <circle cx="90" cy="30" r="7" />
+    <circle cx="10" cy="50" r="7" />
+    <circle cx="30" cy="50" r="7" />
+    <circle cx="50" cy="50" r="7" />
+    <circle cx="70" cy="50" r="7" />
+    <circle cx="90" cy="50" r="7" />
+    <circle cx="10" cy="70" r="7" />
+    <circle cx="50" cy="70" r="7" />
+    <circle cx="90" cy="70" r="7" />
+    <circle cx="10" cy="90" r="7" />
+    <circle cx="30" cy="90" r="7" />
+    <circle cx="50" cy="90" r="7" />
+    <circle cx="70" cy="90" r="7" />
+    <circle cx="90" cy="90" r="7" />
+  </g>
+</svg>

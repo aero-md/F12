@@ -1,0 +1,10 @@
+# f12.suns.red — accueil et projets publics ouverts, API et pages secrètes fermées.
+# Les deux formes de chaque règle : le chemin nu ($ = fin d'URL, RFC 9309) et
+# tout ce qu'il y a dessous. Un simple préfixe « /api » fermerait aussi un futur
+# projet dont le slug commencerait par « api ».
+User-agent: *
+Disallow: /api$
+Disallow: /api/
+Disallow: /unlisted$
+Disallow: /unlisted/
+Allow: /
