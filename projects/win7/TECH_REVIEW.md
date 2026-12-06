@@ -342,7 +342,8 @@ chargement.
 - Système d'icônes par clé avec fallback en cascade : la bonne abstraction
 - Séparation thème/CSS variables propre, un seul attribut `data-theme` pilote tout
 - Déploiement (`deploy.ps1` + `DEPLOYMENT.md`) sérieux et documenté : build → tar → scp →
-  extraction, avec des messages d'erreur utiles
+  extraction, avec des messages d'erreur utiles. *(Déc. 2026 : ce déploiement propre à l'app n'existe
+  plus, c'est celui du site entier — voir `deploy.example.ps1` à la racine du dépôt.)*
 - La géométrie du train épicycloïdal (`GearsSvg`, `EPICYCLOIDAL.md`) est un vrai morceau de code,
   documenté et juste
 

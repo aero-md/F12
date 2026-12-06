@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from '$lib/storage';
+
 export type ThemeId = 'win95' | 'win7aero';
 export type IconSize = 16 | 32 | 48;
 
@@ -58,7 +60,7 @@ function warnMissing(theme: ThemeId, key: string, size: IconSize) {
 	console.warn(`[icons] no "${key}" ${size}px icon for theme "${theme}" — using the default`);
 }
 
-const STORAGE_KEY = 'f12-theme';
+const STORAGE_KEY = STORAGE_KEYS.theme;
 
 function createThemeState() {
 	let current = $state<ThemeId>('win95');

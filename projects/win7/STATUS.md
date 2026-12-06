@@ -142,3 +142,24 @@ deux thèmes, comme demandé.
 Deux bugs attrapés à la mesure plutôt qu'à l'œil : `setPointerCapture` qui lève `NotFoundError`
 et avortait le geste (corrigé aussi dans `AppWindow`), et un rattrapage d'horloge qui faisait
 tourner la simulation à ~4 générations par frame après une suspension d'onglet.
+
+**6 décembre 2026** — Migration vers `/win7/`. f12.suns.red devient un répertoire de projets :
+l'app déménage dans `projects/win7/` du dépôt et est servie sous `/win7/` par le serveur .NET
+commun. Aucun changement de design ni de fonctionnalité.
+- `kit.paths.base = '/win7'`. Le seul chemin absolu était le favicon ; son `<link>` passe de
+  `<svelte:head>` à `app.html` (`%sveltekit.assets%/favicon.svg`), seul moyen qu'il figure dans
+  l'`index.html` publié avec `ssr = false`. Tout le reste passait déjà par des imports Vite.
+- Clés de stockage préfixées `win7.` (`src/lib/storage.ts`) : `f12-theme`, `locale`,
+  `f12-wallpaper`, `f12-windows`, `f12-first-run-done` → `win7.theme`, `win7.locale`,
+  `win7.wallpaper`, `win7.windows`, `win7.first-run-done`. Migration au premier chargement dans
+  le script inline d'`app.html` (avant les stores et avant le paint) : copie si la nouvelle clé
+  manque, puis suppression de l'ancienne. Aucun cookie. SvelteKit écrit lui-même
+  `sveltekit:snapshot` / `sveltekit:scroll` en sessionStorage, clés codées en dur dans le
+  framework : non préfixables.
+- Vérifié sous `bun run preview` dans Chrome : 0 requête en erreur, 0 requête hors `/win7/`,
+  console propre, réglages et fenêtres conservés au rechargement, migration testée avec des
+  anciennes clés.
+- **Bug préexistant relevé, non corrigé** : en thème Aero, le fond d'écran choisi est perdu au
+  rechargement (retour à « Aero »). `wallpaperState.init()` valide la clé sauvée contre la liste
+  win95 (le thème n'est pas encore propagé au store), puis `setTheme('win7aero')` retombe sur le
+  défaut *et l'écrit*. En Rétro, pas de souci.

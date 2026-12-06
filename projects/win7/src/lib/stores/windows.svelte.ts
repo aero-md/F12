@@ -1,4 +1,5 @@
 import { buildWindows } from './programs';
+import { STORAGE_KEYS } from '$lib/storage';
 
 /**
  * A window is in exactly one state at a time. The previous model kept three independent
@@ -38,7 +39,7 @@ export function isRunning(w: AppWindow): boolean {
 }
 
 const MOBILE_BREAKPOINT = 768;
-const STORAGE_KEY = 'f12-windows';
+const STORAGE_KEY = STORAGE_KEYS.windows;
 /** Bump when the persisted shape changes; anything else is discarded rather than migrated. */
 const SCHEMA_VERSION = 2;
 

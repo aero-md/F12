@@ -6,6 +6,7 @@ import frutigerAero from '$lib/assets/Backgrounds/win7/Frutiger_Aero.jpg';
 import frutigerAero1 from '$lib/assets/Backgrounds/win7/frutigeraero.jpg';
 import defaultWin7 from '$lib/assets/Backgrounds/win7/defaultwin7.jpg';
 import type { ThemeId } from './theme.svelte';
+import { STORAGE_KEYS } from '$lib/storage';
 
 export interface Wallpaper {
 	id: string;
@@ -13,7 +14,7 @@ export interface Wallpaper {
 	url: string;
 }
 
-const STORAGE_KEY = 'f12-wallpaper';
+const STORAGE_KEY = STORAGE_KEYS.wallpaper;
 
 /** Wallpapers grouped by theme */
 const wallpapersByTheme: Record<ThemeId, Wallpaper[]> = {

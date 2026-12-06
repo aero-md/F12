@@ -46,10 +46,10 @@ const IDLE = tinted('#8b8d92');
  * Pose l'écoute et rend de quoi la retirer — la signature qu'attendent
  * `onMount` comme `$effect`.
  *
- * Le `<link rel="icon">` est rendu par `<svelte:head>` (`+layout.svelte`) et
- * non par `app.html` : son `href` y est un littéral, Svelte ne le recalcule
- * jamais après le montage, donc la mutation directe tient sans rien à
- * réconcilier.
+ * Le `<link rel="icon">` est écrit dans `app.html` (et non plus dans
+ * `<svelte:head>`) : avec `ssr = false`, c'est le seul moyen qu'il figure dans
+ * l'`index.html` publié. Svelte ne le gère pas, donc la mutation directe tient
+ * sans rien à réconcilier.
  */
 export function watchTabFavicon(): () => void {
 	const link = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');

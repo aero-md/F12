@@ -1,4 +1,6 @@
-const STORAGE_KEY = 'f12-first-run-done';
+import { STORAGE_KEYS } from '$lib/storage';
+
+const STORAGE_KEY = STORAGE_KEYS.firstRunDone;
 
 /**
  * Whether the one-time welcome dialog has already been dismissed.

@@ -22,26 +22,36 @@ démarrer et zone de notification.
 ## Stack
 
 SvelteKit + Svelte 5 (runes), TypeScript strict, **Bun**, `adapter-static` en SPA pure —
-aucun backend. Déployé en fichiers statiques.
+aucun backend propre.
+
+## Place dans le dépôt
+
+L'app vit dans `projects/win7/` du dépôt F12, qui est devenu un répertoire de projets : la
+racine de f12.suns.red est un accueil, et cette app est servie sous **`/win7/`** par le serveur
+.NET commun (règles communes : `CONTRACT.md` à la racine du dépôt, entrée `win7` de
+`projects.json`). Conséquences côté app :
+
+- `kit.paths.base = '/win7'` (`svelte.config.js`) : tout ce qui est chargé passe par le base
+  path, imports Vite ou `%sveltekit.assets%`. Aucun chemin absolu vers la racine du domaine.
+- L'origine est partagée avec les autres projets : toutes les clés de stockage sont préfixées
+  `win7.` (`src/lib/storage.ts`). Les anciennes clés sans préfixe sont migrées au premier
+  chargement par le script inline de `src/app.html`.
 
 ## Développement
 
 ```sh
 bun install
-bun run dev          # serveur de dev
+bun run dev          # serveur de dev → http://localhost:5173/win7/
 bun run check        # svelte-check — doit rester à 0 erreur / 0 warning
 bun run build        # build de prod dans build/
-bun run preview      # prévisualise le build
+bun run preview      # prévisualise le build → http://localhost:4173/win7/
 ```
 
 ## Déploiement
 
-```sh
-./deploy.ps1         # build + tar + scp + extraction sur le serveur
-./deploy.ps1 -SkipBuild
-```
-
-Architecture complète : **`DEPLOYMENT.md`** (local, hors dépôt).
+Il n'y a plus de déploiement propre à l'app : on déploie le site entier, qui lance
+`bun run build` ici et publie `build/` dans `sites/win7/` en prod. Voir **`deploy.example.ps1`** à
+la racine du dépôt.
 
 ## Documentation du projet
 

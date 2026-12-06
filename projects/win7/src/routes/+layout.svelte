@@ -41,13 +41,10 @@
 </script>
 
 <!--
-	viewport and description live in app.html: there were two conflicting viewport tags, the
-	second of which also blocked pinch-zoom. Zoom is left enabled — an interface this small
-	needs it more than most.
+	viewport, description and the favicon link live in app.html: there were two conflicting
+	viewport tags, the second of which also blocked pinch-zoom. Zoom is left enabled — an
+	interface this small needs it more than most.
 -->
-<svelte:head>
-	<link rel="icon" href="/favicon.svg" />
-</svelte:head>
 
 <div
 	class="desktop"

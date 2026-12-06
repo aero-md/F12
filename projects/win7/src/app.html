@@ -4,15 +4,36 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content="F12 — Interactive toolbox built with SvelteKit & Svelte 5" />
+		<!-- Here rather than in <svelte:head>: with ssr = false only app.html reaches the built
+		     index.html. The assets placeholder carries the base path (paths.base). -->
+		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		<script>
 			// Applied before the first paint: the stores only run on mount, so without this an
 			// Aero user gets a frame of Win95 desktop — wallpaper included — on every load.
 			// Kept tiny and dependency-free on purpose; it is render-blocking by design.
 			(function () {
 				try {
-					var t = localStorage.getItem('f12-theme');
+					var s = localStorage;
+					// The app used to own the whole origin; it now shares it under /win7/, so its keys
+					// are prefixed. Old keys are copied over once (unless the new one exists) and
+					// dropped. Done here because this runs before every store. Same names as
+					// src/lib/storage.ts — keep them in step.
+					var legacy = {
+						'f12-theme': 'win7.theme',
+						locale: 'win7.locale',
+						'f12-wallpaper': 'win7.wallpaper',
+						'f12-windows': 'win7.windows',
+						'f12-first-run-done': 'win7.first-run-done'
+					};
+					for (var k in legacy) {
+						var v = s.getItem(k);
+						if (v === null) continue;
+						if (s.getItem(legacy[k]) === null) s.setItem(legacy[k], v);
+						s.removeItem(k);
+					}
+					var t = s.getItem('win7.theme');
 					if (t === 'win95' || t === 'win7aero') document.documentElement.dataset.theme = t;
-					var l = localStorage.getItem('locale');
+					var l = s.getItem('win7.locale');
 					if (l === 'fr' || l === 'en') document.documentElement.lang = l;
 				} catch (e) {
 					/* private mode: fall through to the markup defaults */

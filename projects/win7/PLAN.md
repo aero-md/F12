@@ -238,7 +238,8 @@ piocher selon l'envie.*
       affiché — c'est un accueil, pas un nag.
       Fichiers : `components/Welcome/WelcomeDialog.svelte`, `stores/firstRun.svelte.ts`,
       programme `welcome` dans `programs.svelte.ts`, ouverture dans `+layout.svelte`.
-      Drapeau `localStorage` : `f12-first-run-done`.
+      Drapeau `localStorage` : `f12-first-run-done`, devenu `win7.first-run-done` en déc. 2026
+      (préfixe par projet, cf. `STATUS.md`).
 
 ---
 

@@ -7,7 +7,11 @@ const config = {
 			pages: 'build',
 			assets: 'build',
 			fallback: 'index.html' // SPA mode — toutes les routes tombent sur index.html
-		})
+		}),
+		// Servie sous f12.suns.red/win7/ (cf. CONTRACT.md à la racine du dépôt)
+		paths: {
+			base: '/win7'
+		}
 	}
 };
 

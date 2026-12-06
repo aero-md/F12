@@ -2,10 +2,11 @@ import fr from '$lib/i18n/fr.json';
 import en from '$lib/i18n/en.json';
 import flagFR from '$lib/assets/lang-flags/flag_FR.png';
 import flagGB from '$lib/assets/lang-flags/flag_GB.png';
+import { STORAGE_KEYS } from '$lib/storage';
 
 export type Locale = 'fr' | 'en';
 
-const STORAGE_KEY = 'locale';
+const STORAGE_KEY = STORAGE_KEYS.locale;
 
 type Messages = Record<string, unknown>;
 const translations: Record<Locale, Messages> = { fr, en };

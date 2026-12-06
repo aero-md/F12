@@ -5,7 +5,7 @@
       "name": "Debug SvelteKit (Simple Browser)",
       "type": "editor-browser",
       "request": "attach",
-      "url": "http://localhost:5173",
+      "url": "http://localhost:5173/win7/",
       "webRoot": "${workspaceFolder}",
       "preLaunchTask": "dev"
     }
