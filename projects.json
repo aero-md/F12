@@ -1,0 +1,33 @@
+{
+  "projects": [
+    {
+      "slug": "win7",
+      "title": "Win7",
+      "description": {
+        "fr": "Un bureau Windows 7 Aero dans le navigateur : fenêtres, barre des tâches et petits programmes.",
+        "en": "A Windows 7 Aero desktop in the browser: windows, taskbar and small programs."
+      },
+      "date": "2026-03-04",
+      "spa": true,
+      "build": {
+        "cwd": "projects/win7",
+        "command": "bun run build",
+        "output": "projects/win7/build"
+      }
+    },
+    {
+      "slug": "penguinjump",
+      "title": "Banquise",
+      "description": {
+        "fr": "Un pingouin, sept icebergs, un sur trois cède. Mise virtuelle, ×1,5 par saut, espérance équitable.",
+        "en": "A penguin, seven icebergs, one in three gives way. Virtual stake, ×1.5 per jump, fair odds."
+      },
+      "date": "2026-12-06",
+      "spa": false,
+      "build": {
+        "output": "projects/penguinjump",
+        "include": ["index.html", "favicon.svg", "css", "js"]
+      }
+    }
+  ]
+}
