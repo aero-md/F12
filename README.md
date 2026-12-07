@@ -9,6 +9,7 @@ n'apparaissent nulle part. Un seul serveur .NET sert tout le domaine.
 | `/` | accueil | `home/` |
 | `/win7/` | bureau Windows 7 Aero (SvelteKit) | `projects/win7/` |
 | `/penguinjump/` | Banquise, mini-jeu du pingouin | `projects/penguinjump/` |
+| `/nightroad/` | Night Road, conduite de nuit sur une route de col infinie (three.js) | `projects/nightroad/` |
 | `/api/projects` | liste publique des projets | `server/` |
 | `/api/<slug>/…` | API propre à un projet (aucune pour l'instant) | `server/Projects/<Slug>/` |
 | `/unlisted/<id>/` | pages secrètes, le nom du dossier est le mot de passe | `unlisted/` (gitignoré) |

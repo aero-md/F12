@@ -36,6 +36,7 @@ videos.ps1           outil des pages vidéo unlisted         → ouvrier « serv
 home/                accueil, statique, sans build          → ouvrier « accueil »
 projects/win7/       app SvelteKit (bureau Win7)            → ouvrier « win7 »
 projects/penguinjump/  jeu Banquise, statique, sans build   → ouvrier « accueil »
+projects/nightroad/  jeu Night Road, Vite + TS + three.js  → équipe nightroad (voir son CONTRACT.md)
 unlisted/<id>/       pages secrètes, GITIGNORÉ, seule copie hors prod : ne rien supprimer
 ```
 

@@ -28,6 +28,21 @@
         "output": "projects/penguinjump",
         "include": ["index.html", "favicon.svg", "css", "js"]
       }
+    },
+    {
+      "slug": "nightroad",
+      "title": "Night Road",
+      "description": {
+        "fr": "Une Honda Civic des années 90, la nuit, sur une route de col qui ne finit jamais. Virages serrés, rien que les phares.",
+        "en": "A '90s Honda Civic, at night, on a mountain road that never ends. Tight bends, nothing but the headlights."
+      },
+      "date": "2026-12-07",
+      "spa": false,
+      "build": {
+        "cwd": "projects/nightroad",
+        "command": "bun run build",
+        "output": "projects/nightroad/build"
+      }
     }
   ]
 }
