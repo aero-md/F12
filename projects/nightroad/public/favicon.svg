@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Night Road : une route de col en lacet qui monte dans la nuit, deux phares
+       qui en descendent, un croissant de lune froide. Tuile sombre à coins
+       arrondis pour rester lisible sur un onglet clair comme sombre. À 16 px il
+       reste deux points chauds sur un ruban clair ; la lune et le lacet se lisent
+       à partir de 32 px. -->
+  <defs>
+    <clipPath id="tile"><rect width="32" height="32" rx="6"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c1428"/>
+      <stop offset="1" stop-color="#03050b"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#5d6885"/>
+      <stop offset="1" stop-color="#323b57"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="14.2" cy="26.8" r="9.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd58a" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ffd58a" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="crescent">
+      <circle cx="24.6" cy="7.4" r="3" fill="#fff"/>
+      <circle cx="26.1" cy="6.3" r="2.6" fill="#000"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="32" height="32" fill="url(#sky)"/>
+    <rect x="20" y="3" width="8" height="8" fill="#d4ddff" mask="url(#crescent)"/>
+    <path fill="url(#road)" d="M11.6 47.6L10.4 45.4L9.4 43.3L8.6 41.2L8.1 39.2L7.8 37.1L7.7 35.2L7.8 33.3L8.1 31.6L8.5 30L9 28.5L9.6 27.1L10.3 25.8L11 24.6L11.7 23.5L12.4 22.5L13.1 21.5L13.8 20.5L14.4 19.6L15 18.7L15.5 17.8L16 17L16.5 16.1L16.8 15.3L17.1 14.5L17.2 13.6L17.3 12.7L17.2 11.8L17 10.9L16.6 9.9L16.1 8.9L15.3 7.9L14.3 6.9L15.3 5.9L16.4 6.9L17.3 8L18.1 9L18.8 10.1L19.3 11.2L19.7 12.3L20 13.5L20.2 14.6L20.2 15.8L20.2 17L20.1 18.2L19.9 19.3L19.8 20.5L19.5 21.7L19.3 22.8L19.1 24L18.9 25.1L18.8 26.2L18.7 27.3L18.7 28.3L18.7 29.3L18.9 30.2L19.1 31L19.4 31.7L19.7 32.4L20.1 33L20.6 33.6L21.2 34.1L21.8 34.6L22.5 35.2L23.4 35.8L24.4 36.4Z"/>
+    <path fill="none" stroke="#d6dbe6" stroke-opacity=".55" stroke-width=".5" stroke-dasharray="1.3 1.5" d="M15.2 24.9L15.7 23.8L16.1 22.7L16.5 21.7L17 20.6L17.4 19.6L17.7 18.6L18.1 17.6L18.3 16.6L18.5 15.5L18.6 14.5L18.6 13.5L18.5 12.5L18.3 11.5L17.9 10.5L17.4 9.5L16.7 8.5L15.8 7.4"/>
+    <circle cx="14.2" cy="26.8" r="9.5" fill="url(#glow)"/>
+    <ellipse cx="10.7" cy="26.6" rx="2.6" ry="1.45" fill="#fff6e2"/>
+    <ellipse cx="17.7" cy="26.6" rx="2.6" ry="1.45" fill="#fff6e2"/>
+  </g>
+</svg>

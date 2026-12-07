@@ -1,0 +1,922 @@
+/* Interface de Night Road (zone cockpit). Sobre, nocturne, lisible au-dessus d'une scène très sombre.
+   Tout est préfixé .nr- et vit sous .nr-root, à l'intérieur de #ui (pointer-events: none). */
+
+.nr-root {
+	--ink: #dfe5f1;
+	--ink-2: rgba(223, 229, 241, 0.64);
+	--ink-3: rgba(223, 229, 241, 0.34);
+	--line: rgba(223, 229, 241, 0.16);
+	--warm: #ffe3ad;
+	--amber: #ffb35c;
+	--red: #ff5b4f;
+	--panel: rgba(6, 9, 17, 0.82);
+	--glass: rgba(6, 9, 17, 0.34);
+	--shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.9);
+	--mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+	--sans: 'Segoe UI Variable Display', 'SF Pro Display', -apple-system, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue',
+		sans-serif;
+	/* 11 px sur mobile, ~12 px en 1080p, ~18 px en 4K. */
+	--fs: clamp(11px, 0.55vmin + 6.5px, 26px);
+	--gut: max(16px, 2.2vmin);
+	--safe-t: env(safe-area-inset-top, 0px);
+	--safe-r: env(safe-area-inset-right, 0px);
+	--safe-b: env(safe-area-inset-bottom, 0px);
+	--safe-l: env(safe-area-inset-left, 0px);
+
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	color: var(--ink);
+	font: 400 var(--fs) / 1.4 var(--mono);
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+.nr-root *,
+.nr-root *::before,
+.nr-root *::after {
+	box-sizing: border-box;
+}
+
+.nr-root [hidden] {
+	display: none !important;
+}
+
+.nr-root :focus {
+	outline: none;
+}
+
+.nr-root :focus-visible,
+.nr-padnav :focus {
+	outline: 1px solid var(--warm);
+	outline-offset: 2px;
+}
+
+.nr-root kbd {
+	font: inherit;
+	font-size: 0.92em;
+	padding: 0.06em 0.45em;
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	background: rgba(255, 255, 255, 0.04);
+	white-space: nowrap;
+}
+
+/* Mode d'affichage : clavier/souris ou tactile. */
+.nr-only-touch {
+	display: none !important;
+}
+.nr-touchmode .nr-only-touch {
+	display: revert !important;
+}
+.nr-touchmode .nr-only-keys {
+	display: none !important;
+}
+
+/* Curseur masqué pendant la conduite (souris immobile). */
+.nr-cursor-shield {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	cursor: none;
+}
+
+/* ── Lien « ← F12 » ─────────────────────────────────────────────────────── */
+
+.nr-home {
+	pointer-events: auto;
+	color: var(--ink-2);
+	text-decoration: none;
+	letter-spacing: 0.14em;
+	padding: 0.4em 0.2em;
+	text-shadow: var(--shadow);
+	white-space: nowrap;
+}
+.nr-home:hover,
+.nr-home:focus-visible {
+	color: var(--warm);
+}
+
+/* ── Écran d'accueil ────────────────────────────────────────────────────── */
+
+.nr-splash {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	cursor: pointer;
+	display: grid;
+	grid-template-rows: 1fr auto;
+	padding: calc(var(--gut) + var(--safe-t)) calc(var(--gut) + var(--safe-r)) calc(var(--gut) + var(--safe-b))
+		calc(var(--gut) + var(--safe-l));
+	background:
+		radial-gradient(120% 90% at 50% 42%, rgba(2, 3, 8, 0.05) 30%, rgba(2, 3, 8, 0.62) 100%),
+		linear-gradient(to top, rgba(2, 3, 8, 0.82), rgba(2, 3, 8, 0) 46%);
+	text-shadow: var(--shadow);
+	transition:
+		opacity 0.8s ease,
+		visibility 0.8s;
+}
+.nr-splash.nr-gone {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+.nr-splash > .nr-home {
+	position: absolute;
+	top: calc(var(--gut) * 0.7 + var(--safe-t));
+	left: calc(var(--gut) + var(--safe-l));
+}
+
+/* Dans le tiers haut : la voiture occupe le centre de l'image. */
+.nr-splash-center {
+	align-self: start;
+	justify-self: center;
+	text-align: center;
+	margin-top: clamp(2.5em, 17vh, 18em);
+}
+
+.nr-title {
+	margin: 0 -0.44em 0 0;
+	font: 200 clamp(30px, 7.5vmin, 132px) / 1 var(--sans);
+	letter-spacing: 0.44em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+
+.nr-tagline {
+	margin: 1.3em 0 0;
+	color: var(--ink-2);
+	letter-spacing: 0.08em;
+}
+
+.nr-prompt {
+	margin: 3.4em 0 0;
+	display: grid;
+	gap: 0.6em;
+	font-size: 0.92em;
+	letter-spacing: 0.26em;
+	text-transform: uppercase;
+	color: var(--warm);
+	animation: nr-breathe 2.8s ease-in-out infinite;
+}
+.nr-prompt-pad {
+	color: var(--ink-3);
+	font-size: 0.86em;
+	letter-spacing: 0.2em;
+}
+
+.nr-splash-help {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 1.4em 4em;
+	padding-bottom: 0.6em;
+}
+.nr-splash-help h2,
+.nr-help-box h3 {
+	margin: 0 0 0.9em;
+	font-size: 0.8em;
+	font-weight: 400;
+	letter-spacing: 0.32em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.nr-help-note {
+	flex-basis: 100%;
+	margin: 0;
+	text-align: center;
+	color: var(--ink-3);
+	font-size: 0.88em;
+}
+
+.nr-help {
+	margin: 0;
+	display: grid;
+	gap: 0.38em;
+}
+.nr-help-row {
+	display: grid;
+	grid-template-columns: minmax(9em, auto) 1fr;
+	gap: 1.1em;
+	align-items: baseline;
+}
+.nr-help dt {
+	text-align: right;
+	color: var(--ink);
+}
+.nr-help dd {
+	margin: 0;
+	color: var(--ink-2);
+}
+.nr-help-sep {
+	margin: 0 0.3em;
+	color: var(--ink-3);
+}
+
+/* ── HUD ────────────────────────────────────────────────────────────────── */
+
+.nr-hud {
+	position: absolute;
+	left: 50%;
+	bottom: calc(var(--gut) + var(--safe-b));
+	width: 17em;
+	transform: translateX(-50%);
+	text-shadow: var(--shadow);
+	transition:
+		opacity 0.6s ease,
+		visibility 0.6s;
+}
+.nr-root:not(.nr-started) .nr-hud,
+.nr-hud-off .nr-hud {
+	opacity: 0;
+	visibility: hidden;
+}
+.nr-paused .nr-hud {
+	opacity: 0.3;
+}
+
+.nr-hud-main {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+}
+.nr-speed {
+	display: flex;
+	align-items: baseline;
+}
+.nr-speed-v {
+	min-width: 1.75em;
+	text-align: right;
+	font: 200 3.2em / 0.9 var(--sans);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.01em;
+}
+.nr-speed-u {
+	margin-left: 0.55em;
+	color: var(--ink-2);
+	font-size: 0.86em;
+	letter-spacing: 0.12em;
+}
+.nr-gear {
+	min-width: 1.5em;
+	padding: 0.12em 0.2em 0.08em;
+	font: 300 1.7em / 1 var(--sans);
+	text-align: center;
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	background: rgba(6, 9, 17, 0.22);
+}
+.nr-reverse .nr-gear {
+	color: var(--warm);
+	border-color: rgba(255, 227, 173, 0.5);
+}
+
+.nr-tach {
+	position: relative;
+	height: 1.15em;
+	margin-top: 0.6em;
+}
+.nr-tach-ticks {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: 0.5em;
+}
+.nr-tach-ticks i {
+	position: absolute;
+	bottom: 0;
+	width: 1px;
+	height: 0.22em;
+	margin-left: -0.5px;
+	background: var(--ink-3);
+}
+.nr-tach-ticks i.nr-major {
+	height: 0.46em;
+	background: var(--ink-2);
+}
+.nr-tach-bar {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0.62em;
+	height: 2px;
+	overflow: hidden;
+	background: rgba(223, 229, 241, 0.16);
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+.nr-tach-fill {
+	position: absolute;
+	inset: 0;
+	background: var(--ink);
+	transform-origin: 0 50%;
+	transform: scaleX(0);
+}
+.nr-tach-zone {
+	position: absolute;
+	top: calc(0.62em + 4px);
+	height: 2px;
+}
+.nr-tach-vtec {
+	background: var(--amber);
+	opacity: 0.6;
+}
+.nr-tach-red {
+	background: var(--red);
+	opacity: 0.75;
+}
+.nr-tach-wrap {
+	position: absolute;
+	inset: 0;
+}
+.nr-tach-needle {
+	position: absolute;
+	left: 0;
+	top: 0.12em;
+	width: 2px;
+	height: 0.92em;
+	margin-left: -1px;
+	background: var(--warm);
+	box-shadow: 0 0 5px rgba(255, 227, 173, 0.55);
+}
+.nr-in-vtec .nr-tach-fill,
+.nr-in-vtec .nr-tach-needle {
+	background: var(--amber);
+}
+.nr-at-limit .nr-tach-fill,
+.nr-at-limit .nr-tach-needle {
+	background: var(--red);
+	animation: nr-blink 0.14s steps(2, jump-none) infinite;
+}
+
+.nr-hud-foot {
+	display: flex;
+	justify-content: space-between;
+	gap: 1em;
+	margin-top: 0.35em;
+	font-size: 0.86em;
+	letter-spacing: 0.14em;
+	color: var(--ink-2);
+}
+.nr-vtec {
+	color: var(--ink-3);
+	transition: color 0.12s;
+}
+.nr-in-vtec .nr-vtec {
+	color: var(--amber);
+	text-shadow:
+		0 0 8px rgba(255, 179, 92, 0.6),
+		var(--shadow);
+}
+.nr-fps {
+	color: var(--ink-3);
+}
+.nr-odo {
+	font-variant-numeric: tabular-nums;
+}
+
+/* ── Menu pause ─────────────────────────────────────────────────────────── */
+
+.nr-menu {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	display: grid;
+	place-items: center;
+	padding: calc(var(--gut) * 0.75 + var(--safe-t)) calc(var(--gut) + var(--safe-r)) calc(var(--gut) * 0.75 + var(--safe-b))
+		calc(var(--gut) + var(--safe-l));
+	background: rgba(2, 3, 8, 0.5);
+}
+
+.nr-panel {
+	width: min(100%, 52em);
+	max-height: 100%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 1.5em 1.8em 1.6em;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	box-shadow: 0 1.5em 5em rgba(0, 0, 0, 0.6);
+	scrollbar-width: thin;
+	scrollbar-color: var(--line) transparent;
+}
+.nr-root .nr-panel:focus-visible {
+	outline: none;
+}
+
+.nr-panel-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 1em;
+	padding-bottom: 0.9em;
+	margin-bottom: 1.3em;
+	border-bottom: 1px solid var(--line);
+}
+.nr-panel-head h2 {
+	margin: 0;
+	font: 200 1.9em / 1 var(--sans);
+	letter-spacing: 0.36em;
+	text-transform: uppercase;
+}
+
+.nr-panel-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+	gap: 2.2em;
+}
+
+.nr-actions {
+	display: grid;
+	gap: 0.5em;
+}
+
+.nr-btn,
+.nr-seg-btn,
+.nr-help-box summary {
+	font: inherit;
+	color: var(--ink);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.nr-btn {
+	padding: 0.78em 1em;
+	text-align: left;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	transition:
+		border-color 0.15s,
+		color 0.15s,
+		background 0.15s;
+}
+.nr-btn:hover {
+	color: var(--warm);
+	border-color: rgba(255, 227, 173, 0.42);
+}
+.nr-btn-main {
+	color: var(--warm);
+	border-color: rgba(255, 227, 173, 0.5);
+	background: rgba(255, 227, 173, 0.06);
+}
+.nr-btn-small {
+	padding: 0.45em 0.8em;
+	font-size: 0.88em;
+}
+
+.nr-share {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.5em 0.8em;
+	margin-top: 1.6em;
+}
+.nr-seed-v {
+	font: inherit;
+	font-size: 1.05em;
+	letter-spacing: 0.06em;
+	color: var(--ink);
+	-webkit-user-select: all;
+	user-select: all;
+	cursor: text;
+}
+.nr-share-hint {
+	flex-basis: 100%;
+	margin: 0.2em 0 0;
+	font-size: 0.9em;
+	color: var(--ink-3);
+}
+
+.nr-settings h3 {
+	margin: 0 0 0.8em;
+	font-size: 0.8em;
+	font-weight: 400;
+	letter-spacing: 0.32em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.nr-field {
+	display: grid;
+	grid-template-columns: 6.6em minmax(0, 1fr);
+	align-items: center;
+	gap: 0.8em;
+	margin: 0.55em 0;
+}
+.nr-label {
+	font-size: 0.88em;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+}
+
+.nr-seg {
+	display: flex;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	overflow: hidden;
+}
+.nr-seg-btn {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 0.55em 0.35em;
+	color: var(--ink-2);
+	letter-spacing: 0.02em;
+	background: transparent;
+	border: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	transition:
+		background 0.15s,
+		color 0.15s;
+}
+.nr-seg-btn + .nr-seg-btn {
+	border-left: 1px solid var(--line);
+}
+.nr-seg-btn:hover {
+	color: var(--ink);
+}
+.nr-seg-btn[aria-pressed='true'] {
+	color: #0a0d16;
+	background: var(--warm);
+}
+
+/* Choix de la voiture : libellés longs, une option par ligne. */
+.nr-field-car {
+	align-items: start;
+}
+.nr-field-car .nr-label {
+	padding-top: 0.6em;
+}
+.nr-seg-stack {
+	flex-direction: column;
+}
+.nr-seg-stack .nr-seg-btn {
+	flex: none;
+	padding: 0.55em 0.8em;
+	text-align: left;
+}
+.nr-seg-stack .nr-seg-btn + .nr-seg-btn {
+	border-left: 0;
+	border-top: 1px solid var(--line);
+}
+
+/* Crédits des modèles (CC BY). */
+.nr-credits-intro {
+	margin: 0.9em 0 0.6em;
+	font-size: 0.9em;
+	color: var(--ink-2);
+}
+.nr-credits {
+	display: grid;
+	gap: 0.75em;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.nr-credit p {
+	margin: 0;
+}
+.nr-credit-head {
+	color: var(--ink-2);
+}
+.nr-credit-title,
+.nr-credit-author {
+	color: var(--ink);
+}
+.nr-credit-meta {
+	font-size: 0.9em;
+	color: var(--ink-3);
+}
+.nr-credits a {
+	color: var(--warm);
+	text-decoration: underline;
+	text-decoration-color: rgba(255, 227, 173, 0.35);
+	text-underline-offset: 0.2em;
+}
+.nr-credits a:hover,
+.nr-credits a:focus-visible {
+	text-decoration-color: currentColor;
+}
+
+.nr-volume {
+	display: flex;
+	align-items: center;
+	gap: 0.7em;
+}
+.nr-volume input {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	accent-color: var(--warm);
+	cursor: pointer;
+}
+.nr-muted .nr-volume input {
+	opacity: 0.4;
+}
+.nr-volume-v {
+	width: 2.2em;
+	text-align: right;
+	color: var(--ink-2);
+	font-variant-numeric: tabular-nums;
+}
+.nr-mute {
+	flex: 0 0 auto;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+}
+
+.nr-help-box {
+	margin-top: 1.3em;
+	border-top: 1px solid var(--line);
+	padding-top: 0.9em;
+}
+.nr-help-box + .nr-help-box {
+	margin-top: 0.9em;
+}
+.nr-help-box summary {
+	list-style: none;
+	font-size: 0.8em;
+	letter-spacing: 0.32em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.nr-help-box summary::-webkit-details-marker {
+	display: none;
+}
+.nr-help-box summary::before {
+	content: '+ ';
+}
+.nr-help-box[open] summary::before {
+	content: '− ';
+}
+.nr-help-box .nr-help {
+	margin-top: 0.9em;
+}
+.nr-help-box .nr-help-row {
+	grid-template-columns: minmax(7.5em, auto) 1fr;
+}
+.nr-help-box .nr-help-note {
+	text-align: left;
+	margin-top: 0.9em;
+}
+
+/* ── Commandes tactiles ─────────────────────────────────────────────────── */
+
+.nr-touch {
+	position: absolute;
+	inset: 0;
+	display: none;
+}
+.nr-touchmode.nr-started:not(.nr-paused) .nr-touch {
+	display: block;
+}
+
+.nr-touch-top {
+	position: absolute;
+	top: calc(var(--gut) * 0.6 + var(--safe-t));
+	left: calc(var(--gut) + var(--safe-l));
+	right: calc(var(--gut) + var(--safe-r));
+	display: flex;
+	gap: 10px;
+}
+.nr-touch-gap {
+	flex: 1;
+}
+
+.nr-tbtn,
+.nr-steer,
+.nr-pedal {
+	pointer-events: auto;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.nr-tbtn {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	color: var(--ink);
+	background: var(--glass);
+	border: 1px solid var(--line);
+	border-radius: 50%;
+}
+.nr-tbtn:active {
+	color: var(--warm);
+	border-color: rgba(255, 227, 173, 0.5);
+}
+.nr-tbtn svg {
+	width: 22px;
+	height: 22px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.nr-steer {
+	position: absolute;
+	left: calc(var(--gut) + var(--safe-l));
+	bottom: calc(var(--gut) + var(--safe-b));
+	width: min(44vw, 340px);
+	height: clamp(72px, 20vmin, 120px);
+}
+.nr-steer-rail {
+	position: absolute;
+	left: 22px;
+	right: 22px;
+	top: 50%;
+	height: 2px;
+	margin-top: -1px;
+	background: var(--ink-3);
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+.nr-steer-rail i {
+	position: absolute;
+	top: -5px;
+	width: 1px;
+	height: 12px;
+	background: var(--ink-3);
+}
+.nr-steer-rail i:nth-child(1) {
+	left: 0;
+}
+.nr-steer-rail i:nth-child(2) {
+	left: 50%;
+}
+.nr-steer-rail i:nth-child(3) {
+	right: 0;
+}
+.nr-steer-wrap {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 22px;
+	right: 22px;
+	pointer-events: none;
+}
+.nr-steer-knob {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 44px;
+	height: 44px;
+	margin: -22px 0 0 -22px;
+	border: 1.5px solid var(--ink-2);
+	border-radius: 50%;
+	background: var(--glass);
+}
+.nr-steer.nr-on .nr-steer-knob {
+	border-color: var(--warm);
+	background: rgba(255, 227, 173, 0.14);
+}
+
+.nr-pedals {
+	position: absolute;
+	right: calc(var(--gut) + var(--safe-r));
+	bottom: calc(var(--gut) + var(--safe-b));
+	display: grid;
+	grid-template-columns: auto auto;
+	grid-template-rows: auto auto;
+	align-items: end;
+	gap: 10px;
+}
+.nr-pedal {
+	display: grid;
+	place-items: center;
+	padding: 0 4px;
+	text-align: center;
+	line-height: 1.15;
+	font-size: 0.8em;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+	background: var(--glass);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	text-shadow: var(--shadow);
+}
+.nr-pedal.nr-on {
+	color: var(--warm);
+	border-color: rgba(255, 227, 173, 0.55);
+	background: rgba(255, 227, 173, 0.14);
+}
+.nr-pedal-gas {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	width: clamp(66px, 17vmin, 100px);
+	height: clamp(120px, 34vmin, 200px);
+}
+.nr-pedal-brake {
+	grid-column: 1;
+	grid-row: 2;
+	width: clamp(66px, 17vmin, 100px);
+	height: clamp(74px, 21vmin, 124px);
+}
+.nr-pedal-hb {
+	grid-column: 1;
+	grid-row: 1;
+	height: 40px;
+	font-size: 0.68em;
+	letter-spacing: 0.06em;
+}
+
+/* HUD en haut au centre en mode tactile : le bas est pris par le volant et les pédales. */
+.nr-touchmode .nr-hud {
+	top: calc(var(--gut) * 0.6 + var(--safe-t));
+	bottom: auto;
+	width: 14em;
+}
+.nr-touchmode .nr-speed-v {
+	font-size: 2.6em;
+}
+
+/* ── Formats ────────────────────────────────────────────────────────────── */
+
+/* Écrans étroits (portrait) : menu sur une colonne, HUD tactile sous les boutons. */
+@media (max-width: 600px) {
+	.nr-panel {
+		padding: 1.2em 1.1em 1.3em;
+	}
+	.nr-panel-body {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.6em;
+	}
+	.nr-splash-help {
+		gap: 1.2em;
+	}
+	.nr-help-row {
+		grid-template-columns: minmax(7em, auto) 1fr;
+		gap: 0.8em;
+	}
+	.nr-touchmode .nr-hud {
+		top: calc(var(--gut) * 0.6 + var(--safe-t) + 54px);
+	}
+}
+
+/* Écrans bas (mobile à l'horizontale) : on resserre. */
+@media (max-height: 520px) {
+	.nr-panel {
+		padding: 1em 1.3em 1.1em;
+	}
+	.nr-panel-head {
+		padding-bottom: 0.6em;
+		margin-bottom: 0.9em;
+	}
+	.nr-btn {
+		padding: 0.6em 0.9em;
+	}
+	.nr-field {
+		margin: 0.4em 0;
+	}
+	.nr-share {
+		margin-top: 1em;
+	}
+	.nr-splash-center {
+		margin-top: 2.2em;
+	}
+	.nr-prompt {
+		margin-top: 1.8em;
+	}
+	.nr-tagline {
+		margin-top: 0.9em;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nr-prompt,
+	.nr-at-limit .nr-tach-fill,
+	.nr-at-limit .nr-tach-needle {
+		animation: none;
+	}
+	.nr-splash,
+	.nr-hud {
+		transition: none;
+	}
+}
+
+@keyframes nr-breathe {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+@keyframes nr-blink {
+	50% {
+		opacity: 0.3;
+	}
+}

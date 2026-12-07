@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'bun:test';
+import {
+	KEYBOARD_STEER,
+	approach,
+	padToSteer,
+	shapeAxis,
+	shapeTrigger,
+	speedBlend,
+	stepKeyboardSteer,
+	stepPedal,
+} from '../../src/ui/steering';
+
+/** Temps (s) pour atteindre `goal` en partant de `from`, cible maintenue. */
+function timeTo(from: number, target: number, goal: number, speed: number, dt = 1 / 60): number {
+	let v = from;
+	let t = 0;
+	while (Math.abs(v - goal) > 1e-6 && t < 10) {
+		v = stepKeyboardSteer(v, target, dt, speed);
+		t += dt;
+	}
+	return t;
+}
+
+describe('volant au clavier', () => {
+	test('rampe progressive, jamais instantanée', () => {
+		const v = stepKeyboardSteer(0, 1, 1 / 60, 0);
+		expect(v).toBeGreaterThan(0);
+		expect(v).toBeLessThan(0.1);
+	});
+
+	test('atteint la butée et ne la dépasse pas', () => {
+		let v = 0;
+		for (let i = 0; i < 600; i++) v = stepKeyboardSteer(v, 1, 1 / 60, 10);
+		expect(v).toBe(1);
+		for (let i = 0; i < 600; i++) v = stepKeyboardSteer(v, -1, 1 / 60, 10);
+		expect(v).toBe(-1);
+	});
+
+	test('plus doux à haute vitesse', () => {
+		const slow = timeTo(0, 1, 1, 0);
+		const fast = timeTo(0, 1, 1, 40);
+		expect(fast).toBeGreaterThan(slow * 2);
+		expect(slow).toBeLessThan(0.5);
+		expect(fast).toBeLessThan(1.5);
+	});
+
+	test('revient au centre quand on lâche', () => {
+		expect(timeTo(1, 0, 0, 0)).toBeLessThan(0.35);
+		expect(timeTo(1, 0, 0, 40)).toBeLessThan(0.6);
+		expect(stepKeyboardSteer(0.00001, 0, 1 / 60, 0)).toBe(0);
+	});
+
+	test('contre-braquage plus rapide que la rampe', () => {
+		let v = 1;
+		let counter = 0;
+		while (v > 0) {
+			v = stepKeyboardSteer(v, -1, 1 / 60, 30);
+			counter += 1 / 60;
+		}
+		const ramp = timeTo(0, 1, 1, 30);
+		expect(counter).toBeLessThan(ramp);
+	});
+
+	test('indépendant du framerate (à la quantification près)', () => {
+		const a = timeTo(0, 1, 1, 15, 1 / 30);
+		const b = timeTo(0, 1, 1, 15, 1 / 144);
+		expect(Math.abs(a - b)).toBeLessThan(1 / 30 + 1e-9);
+	});
+
+	test('speedBlend borné et monotone', () => {
+		expect(speedBlend(0, KEYBOARD_STEER.speedRef)).toBe(0);
+		expect(speedBlend(-1000, KEYBOARD_STEER.speedRef)).toBe(1);
+		expect(speedBlend(10, 32)).toBeLessThan(speedBlend(20, 32));
+	});
+});
+
+describe('pédales et axes', () => {
+	test('pédale numérique : montée en ~0,17 s, relâché plus vif', () => {
+		let p = 0;
+		for (let i = 0; i < 10; i++) p = stepPedal(p, true, 1 / 60);
+		expect(p).toBeCloseTo(1, 9);
+		p = stepPedal(p, true, 1 / 60);
+		expect(p).toBe(1);
+		for (let i = 0; i < 6; i++) p = stepPedal(p, false, 1 / 60);
+		expect(p).toBeLessThan(0.15);
+	});
+
+	test('stick : zone morte, signe, butée', () => {
+		expect(shapeAxis(0.05)).toBe(0);
+		expect(shapeAxis(-0.11)).toBe(0);
+		expect(shapeAxis(1)).toBe(1);
+		expect(shapeAxis(-1)).toBe(-1);
+		expect(shapeAxis(0.5)).toBeGreaterThan(0);
+		expect(shapeAxis(0.5)).toBeLessThan(0.5);
+		expect(shapeAxis(Number.NaN)).toBe(0);
+	});
+
+	test('gâchette', () => {
+		expect(shapeTrigger(0.02)).toBe(0);
+		expect(shapeTrigger(1)).toBe(1);
+		expect(shapeTrigger(0.52)).toBeCloseTo(0.5, 5);
+	});
+
+	test('barre tactile : centre mort, bords à ±1', () => {
+		expect(padToSteer(150, 100, 100)).toBe(0);
+		expect(padToSteer(100, 100, 100)).toBe(-1);
+		expect(padToSteer(200, 100, 100)).toBe(1);
+		expect(padToSteer(500, 100, 100)).toBe(1);
+		expect(padToSteer(175, 100, 100)).toBeGreaterThan(0.3);
+		expect(padToSteer(150, 100, 0)).toBe(0);
+	});
+
+	test('approach converge', () => {
+		let v = 0;
+		for (let i = 0; i < 120; i++) v = approach(v, 1, 16, 1 / 60);
+		expect(v).toBeCloseTo(1, 4);
+	});
+});
