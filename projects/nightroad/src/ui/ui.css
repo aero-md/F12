@@ -321,6 +321,14 @@
 .nr-tach-vtec {
 	background: var(--amber);
 	opacity: 0.6;
+	transition: opacity 0.35s ease;
+}
+/* Moteur sans VTEC (specs.vtecRpm null) : ni zone ni libellé. Le libellé garde sa place. */
+.nr-no-vtec .nr-tach-vtec {
+	opacity: 0;
+}
+.nr-no-vtec .nr-vtec {
+	visibility: hidden;
 }
 .nr-tach-red {
 	background: var(--red);

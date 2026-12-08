@@ -4,9 +4,21 @@ import { EngineDsp } from '../../src/audio/engine-dsp';
 import { engineTargets, newEngineTargets, squealLevel, thudLevel, windLevel } from '../../src/audio/mix';
 
 const SR = 48000;
-const SPECS = { idleRpm: 800, redlineRpm: 8200, vtecRpm: 5600, gearCount: 4, topSpeed: 55 };
+const SPECS = { idleRpm: 800, redlineRpm: 8200, vtecRpm: 5600 as number | null, gearCount: 4, topSpeed: 55 };
+/** Moteurs sans VTEC, rupteurs bas et haut, 6 rapports : aucune valeur n'est présumée. */
+const NO_VTEC = { idleRpm: 850, redlineRpm: 6800, vtecRpm: null, gearCount: 6, topSpeed: 70 };
+const HIGH_REV = { idleRpm: 900, redlineRpm: 9000, vtecRpm: 6200, gearCount: 5, topSpeed: 62 };
 
-function render(Dsp: typeof EngineDsp, rpm: number, load: number, vtec: number, limiter = 0, seconds = 0.8) {
+function render(
+	Dsp: typeof EngineDsp,
+	rpm: number,
+	load: number,
+	vtec: number,
+	limiter = 0,
+	seconds = 0.8,
+	idle = 800,
+	red = 8200,
+) {
 	const d = new Dsp(SR);
 	d.rpm = rpm;
 	d.load = load;
@@ -15,7 +27,7 @@ function render(Dsp: typeof EngineDsp, rpm: number, load: number, vtec: number, 
 	const out = new Float32Array(n);
 	const blk = new Float32Array(128);
 	for (let i = 0; i < n; i += 128) {
-		d.process(blk, 128, rpm, load, vtec, limiter);
+		d.process(blk, 128, rpm, load, vtec, limiter, idle, red);
 		out.set(blk.subarray(0, Math.min(128, n - i)), i);
 	}
 	return out.subarray(Math.round(SR * 0.2));
@@ -63,6 +75,29 @@ describe('synthèse moteur', () => {
 				}
 	});
 
+	test('bornée aussi sur d’autres plages de régime (rupteur 6 800 et 9 000)', () => {
+		for (const [idle, red] of [
+			[850, 6800],
+			[900, 9000],
+		])
+			for (const rpm of [idle, red * 0.6, red])
+				for (const load of [0, 1]) {
+					const x = render(EngineDsp, rpm, load, 0, rpm >= red ? 1 : 0, 0.4, idle, red);
+					expect(Number.isFinite(rms(x))).toBe(true);
+					expect(peak(x)).toBeLessThan(0.98);
+					expect(rms(x)).toBeGreaterThan(0.005);
+				}
+	});
+
+	test('le timbre se répartit sur la plage de la voiture', () => {
+		// Même régime absolu : plus brillant sur un moteur à rupteur bas (on est plus haut dans sa plage).
+		const bright = (x: Float32Array, f: number) => (mag(x, f * 4) + mag(x, f * 5) + mag(x, f * 6)) / rms(x);
+		const f = (5500 / 60) * 2;
+		const low = render(EngineDsp, 5500, 1, 0, 0, 0.8, 900, 9000);
+		const high = render(EngineDsp, 5500, 1, 0, 0, 0.8, 850, 6800);
+		expect(bright(high, f)).toBeGreaterThan(bright(low, f));
+	});
+
 	test('la charge fait monter le niveau, sans couper le ralenti', () => {
 		const idle = rms(render(EngineDsp, 850, 0.16, 0));
 		const full = rms(render(EngineDsp, 4000, 1, 0));
@@ -107,6 +142,30 @@ describe('mixage', () => {
 		engineTargets(6000, 1, SPECS, 1, out);
 		expect(out.load).toBeLessThan(0.3);
 		expect(engineTargets(5000, 0, SPECS, 0, out).load).toBe(0);
+		expect(out.idleRpm).toBe(800);
+		expect(out.redlineRpm).toBe(8200);
+	});
+
+	test('sans VTEC : jamais de bascule, rupteur et plage suivent les specs', () => {
+		const out = newEngineTargets();
+		for (const rpm of [800, 4000, 6000, 6790, 9000]) {
+			engineTargets(rpm, 1, NO_VTEC, 0, out);
+			expect(out.vtec).toBe(0);
+		}
+		expect(engineTargets(6700, 1, NO_VTEC, 0, out).limiter).toBe(0);
+		expect(engineTargets(6790, 1, NO_VTEC, 0, out).limiter).toBe(1);
+		expect(out.idleRpm).toBe(850);
+		expect(out.redlineRpm).toBe(6800);
+		// Ralenti de cette voiture : la charge minimale reste là.
+		expect(engineTargets(850, 0, NO_VTEC, 0, out).load).toBeGreaterThan(0.1);
+	});
+
+	test('moteur haut perché : VTEC à son seuil, rupteur à 9 000', () => {
+		const out = newEngineTargets();
+		expect(engineTargets(6100, 1, HIGH_REV, 0, out).vtec).toBe(0);
+		expect(engineTargets(6300, 1, HIGH_REV, 0, out).vtec).toBe(1);
+		expect(engineTargets(8200, 1, HIGH_REV, 0, out).limiter).toBe(0);
+		expect(engineTargets(8990, 1, HIGH_REV, 0, out).limiter).toBe(1);
 	});
 
 	test('crissement, vent, choc', () => {

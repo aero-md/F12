@@ -225,7 +225,7 @@ export const createUi: CreateUi = (root, hooks) => {
 				seed = info.seed;
 				menu.setSeed(seed);
 			}
-			if (started && settings.get().hud) hud.update(state, specs, info, settings.get().units);
+			if (started && settings.get().hud) hud.update(dt, state, specs, info, settings.get().units);
 			if (touchMode && started && !paused) touch.update();
 
 			if (started && !paused && !touchMode && !cursorHidden) {

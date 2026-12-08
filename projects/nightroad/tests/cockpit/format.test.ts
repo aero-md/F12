@@ -14,6 +14,8 @@ describe('formatage du HUD', () => {
 		expect(gearLabel(0)).toBe('N');
 		expect(gearLabel(1)).toBe('1');
 		expect(gearLabel(4)).toBe('4');
+		expect(gearLabel(5)).toBe('5');
+		expect(gearLabel(6)).toBe('6');
 	});
 
 	test('distance à la française', () => {
@@ -43,6 +45,8 @@ describe('formatage du HUD', () => {
 		expect(tachMax(8200)).toBe(9000);
 		expect(tachMax(7000)).toBe(8000);
 		expect(tachMax(7700)).toBe(9000);
+		expect(tachMax(6800)).toBe(8000);
+		expect(tachMax(9000)).toBe(10000);
 	});
 
 	test('lien de partage', () => {

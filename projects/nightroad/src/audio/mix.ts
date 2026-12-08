@@ -14,10 +14,13 @@ export interface EngineTargets {
 	limiter: number;
 	/** Gain de sortie du moteur (monte un peu avec le régime). */
 	gain: number;
+	/** Plage de régime de la voiture courante : le timbre se répartit dessus. */
+	idleRpm: number;
+	redlineRpm: number;
 }
 
 export function newEngineTargets(): EngineTargets {
-	return { rpm: 800, load: 0, vtec: 0, limiter: 0, gain: 0 };
+	return { rpm: 800, load: 0, vtec: 0, limiter: 0, gain: 0, idleRpm: 800, redlineRpm: 8000 };
 }
 
 /**
@@ -38,10 +41,13 @@ export function engineTargets(
 	const load = Math.max(clamp(throttle, 0, 1), idleLoad) * (1 - 0.75 * clamp(shiftDip, 0, 1));
 	out.rpm = r;
 	out.load = load;
-	// Came haute : au-dessus du seuil, d'autant plus franche que la charge est forte.
-	out.vtec = r >= specs.vtecRpm ? 0.3 + 0.7 * smoothstep(0.1, 0.6, load) : 0;
+	// Came haute : au-dessus du seuil, d'autant plus franche que la charge est forte. Pas de VTEC, pas de bascule.
+	const vt = specs.vtecRpm;
+	out.vtec = vt !== null && r >= vt ? 0.3 + 0.7 * smoothstep(0.1, 0.6, load) : 0;
 	out.limiter = r >= specs.redlineRpm - 60 && throttle > 0.3 ? 1 : 0;
 	out.gain = 0.72 + 0.38 * n;
+	out.idleRpm = specs.idleRpm;
+	out.redlineRpm = specs.redlineRpm;
 	return out;
 }
 

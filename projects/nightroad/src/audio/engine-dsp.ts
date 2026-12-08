@@ -21,6 +21,10 @@ export class EngineDsp {
 	load = 0;
 	vtec = 0;
 
+	/* Plage de régime de la voiture courante (ralenti, rupteur) : le timbre se répartit dessus. */
+	idleRpm = 800;
+	redRpm = 8200;
+
 	/* Cycle moteur. */
 	pos = 0;
 	thr = 1;
@@ -117,7 +121,7 @@ export class EngineDsp {
 		const rpm = this.rpm;
 		const load = this.load;
 		const vtec = this.vtec;
-		const n = Math.min(1, Math.max(0, (rpm - 800) / 7400));
+		const n = Math.min(1, Math.max(0, (rpm - this.idleRpm) / Math.max(500, this.redRpm - this.idleRpm)));
 		const interval = 30 / Math.max(rpm, 100);
 		const tauD = Math.min(0.45 * interval, 0.0036) * (1 - 0.22 * load) * (1 - 0.3 * vtec) + 0.00028;
 		const tauR = 0.00022;
@@ -135,11 +139,22 @@ export class EngineDsp {
 	}
 
 	/**
-	 * Remplit `out[0..n)`. Cibles du bloc : régime (tr/min), charge 0..1, vtec 0..1, rupteur 0/1.
-	 * Aucune allocation.
+	 * Remplit `out[0..n)`. Cibles du bloc : régime (tr/min), charge 0..1, vtec 0..1, rupteur 0/1,
+	 * et la plage de régime de la voiture (ralenti, rupteur). Aucune allocation.
 	 */
-	process(out: Float32Array, n: number, rpmT: number, loadT: number, vtecT: number, limT: number): void {
+	process(
+		out: Float32Array,
+		n: number,
+		rpmT: number,
+		loadT: number,
+		vtecT: number,
+		limT: number,
+		idleT = 800,
+		redT = 8200,
+	): void {
 		const sr = this.sr;
+		if (idleT > 0) this.idleRpm = idleT;
+		if (redT > this.idleRpm) this.redRpm = redT;
 		const kR = 1 - Math.exp(-1 / (0.018 * sr));
 		const kL = 1 - Math.exp(-1 / (0.03 * sr));
 		const kV = 1 - Math.exp(-1 / (0.05 * sr));
@@ -185,7 +200,7 @@ export class EngineDsp {
 				this.pos -= this.thr;
 				const r = this.rand();
 				// Allumage suivant légèrement décalé (plus irrégulier au ralenti).
-				const idle = 1 - Math.min(1, Math.max(0, (this.rpm - 800) / 2500));
+				const idle = 1 - Math.min(1, Math.max(0, (this.rpm - this.idleRpm) / 2500));
 				this.thr = 1 + (r - 0.5) * (0.018 + 0.05 * idle);
 				this.cyl = (this.cyl + 1) & 3;
 				const cylGain = this.cyl === 0 ? 1 : this.cyl === 1 ? 0.93 : this.cyl === 2 ? 1.05 : 0.97;

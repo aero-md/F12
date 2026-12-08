@@ -298,7 +298,7 @@ class Mixer {
 		this.prevGear = s.gear;
 		this.shiftT = Math.max(0, this.shiftT - dt);
 		const e = engineTargets(s.rpm, s.throttle, specs, this.shiftT / SHIFT_TIME, this.eng);
-		this.voice?.set(e.rpm, e.load, e.vtec, e.limiter);
+		this.voice?.set(e.rpm, e.load, e.vtec, e.limiter, e.idleRpm, e.redlineRpm);
 		this.engineLevel.to(this.voice ? 0.95 * e.gain : 0);
 
 		/* Pneus. */
