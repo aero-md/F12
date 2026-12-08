@@ -114,6 +114,20 @@ export interface CarSpecs {
 	gearCount: number;
 	/** Vitesse de pointe, m/s. */
 	topSpeed: number;
+	/** Architecture du moteur, pour le son. */
+	cylinders: number;
+	layout: 'inline' | 'flat';
+	turbo: boolean;
+}
+
+/** Une roue, ordre fixe : 0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite. */
+export interface WheelState {
+	/** Point de contact au sol, monde (sur le sol même en l'air : projection sous la roue). */
+	contact: Vector3;
+	/** 0..1 : glisse de ce pneu (latérale et longitudinale). Traces au-delà de ~0,35, fumée plus haut. */
+	slip: number;
+	grounded: boolean;
+	surface: Surface;
 }
 
 /** Repères accrochés au modèle. Chacun suit la caisse (roulis, tangage compris). */
@@ -163,6 +177,8 @@ export interface CarState {
 	impact: number;
 	/** Dernière projection sur la route (null avant le premier update). */
 	road: RoadProjection | null;
+	/** Les 4 roues (voir WheelState), tenues à jour à chaque update. */
+	wheels: readonly [WheelState, WheelState, WheelState, WheelState];
 }
 
 export interface Car {
@@ -191,6 +207,8 @@ export type CreateCar = () => Car;
 export interface ChaseCamera {
 	readonly mode: CameraMode;
 	setMode(mode: CameraMode): void;
+	/** Effets de vitesse (FOV élargi, secousses). Coupés : FOV fixe, aucune secousse. Réglage joueur. */
+	setSpeedFx(on: boolean): void;
 	/** Gère position, visée et fov de la caméra ; ne passe jamais sous le sol. */
 	update(dt: number, car: Car, world: World): void;
 	/** Place la caméra sans lissage (après un reset ou une nouvelle route). */
@@ -220,6 +238,25 @@ export interface Night {
 	dispose(): void;
 }
 export type CreateNight = (opts: NightOptions) => Night;
+
+/* ── Effets : zone « effets », src/fx/ ──────────────────────────────────────── */
+
+export interface FxOptions {
+	scene: Scene;
+	car: Car;
+	quality: Quality;
+}
+
+/** Traces de pneus, fumée de glisse… Tout en espace monde, ajouté à la scène par le module lui-même. */
+export interface Fx {
+	/** Après car.update et world.update. En pause, main.ts ne l'appelle pas. */
+	update(dt: number): void;
+	/** Efface traces et fumée (nouvelle route, voiture replacée). */
+	reset(): void;
+	setQuality(q: Quality): void;
+	dispose(): void;
+}
+export type CreateFx = (opts: FxOptions) => Fx;
 
 /* ── Cockpit : zone « cockpit », src/ui/ et src/audio/ ──────────────────────── */
 

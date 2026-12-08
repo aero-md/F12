@@ -40,7 +40,9 @@ Bun seulement, jamais npm.
 | `bun scripts/models/build.ts civic=<dossier> bmw=<dossier> porsche=<dossier>` | régénère `public/models/*.glb` à partir des STL d'origine, extraits hors du dépôt |
 
 Paramètres d'URL : `?seed=123` fixe la route (la graine est affichée dans le menu pause, avec un
-bouton pour copier le lien) ; `?fps` affiche les i/s ; `?stub=world,car,camera,night,ui,audio`
+bouton pour copier le lien) ; `?fps` affiche les i/s ; `?tune` ouvre le panneau de curseurs
+(physique par voiture, caméra, monde, effets, son, manette), avec un bouton qui copie les valeurs en
+JSON ; `?stub=world,car,camera,night,ui,audio`
 remplace une zone par son implémentation minimale. En dev, la console expose
 `globalThis.nightroad` (scène, voiture, monde, réglages…).
 
@@ -67,11 +69,12 @@ les modules.
 | Dossier | Rôle |
 |---|---|
 | `src/core/` | contrat, réglages, catalogue des voitures (`cars.ts`), uniforms partagés, stubs |
-| `src/world/` | tracé en clothoïdes, terrain, décor instancié, catadioptres rétroréfléchissants, streaming |
+| `src/world/` | tracé en clothoïdes, terrain, textures procédurales, herbe, décor instancié, catadioptres, streaming |
 | `src/car/` | modèles (low-poly codée en repli, GLB), profils par voiture (`profiles.ts`), physique arcade, boîte auto, caméra |
 | `src/night/` | ciel, brouillard, phares, feux, bloom, préréglages de qualité |
+| `src/fx/` | traces de pneus et fumée de glisse |
 | `src/ui/` | entrées clavier, manette et tactile, HUD, accueil, menu pause, réglages, crédits |
-| `src/audio/` | moteur 4 cylindres synthétisé (AudioWorklet), pneus, vent, ambiance |
+| `src/audio/` | moteurs synthétisés par voiture (AudioWorklet : 4 VTEC, 6 en ligne, flat-6 turbo), pneus, gravier, vent, ambiance |
 | `scripts/models/` | conversion STL → GLB (simplification, roues séparées, couleurs, optiques) |
 | `tests/` | `bun test`, un sous-dossier par zone |
 
@@ -86,7 +89,5 @@ couleur pour Night Road. Le détail est dans `public/models/CREDITS.md` et dans 
 
 ## Plus tard
 
-- **Son par moteur** : le timbre reste celui du 4 cylindres Honda pour les trois voitures (il suit
-  quand même la plage de régime de chacune). À faire : 6 en ligne pour la BMW, flat-6 turbo pour la
-  Porsche.
+- Figer dans le code les réglages trouvés avec `?tune` (sensation de conduite, caméra, son).
 - Le cul-de-sac au départ n'est qu'un décor : en reculant, on monte sur le talus.

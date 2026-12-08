@@ -32,6 +32,7 @@ cas d'échec. Servi sur f12.suns.red/nightroad/ (slug `nightroad`).
 | route | `src/world/**` | `createWorld` |
 | voiture | `src/car/**`, `public/models/**`, `scripts/models/**` | `createCar`, `createChaseCamera`, les GLB des voitures |
 | nuit | `src/night/**` | `createNight` |
+| effets | `src/fx/**` | `createFx` (traces de pneus, fumée) |
 | cockpit | `src/ui/**`, `src/audio/**`, `public/favicon.svg` | `createUi`, `createAudio` |
 
 - Chaque zone possède aussi `tests/<zone>/` : tests unitaires `*.test.ts` lancés par `bun test`, hors
@@ -56,6 +57,9 @@ La source de vérité est `src/core/types.ts`. En résumé :
 - `src/core/shared.ts` : uniforms partagés (`uTime`, `uHeadlightPos`, `uHeadlightDir`,
   `uHighBeam`), écrits par `main.ts` seulement, lisibles par tous les shaders. C'est par là que la
   route fait réagir catadioptres et marquage aux phares.
+- `src/core/tune.ts` : panneau de réglage en direct, affiché avec `?tune` (curseurs lil-gui, bouton « Copier les
+  valeurs » en JSON). Une zone y déclare ses constantes avec `registerTune('Voiture · Civic', PARAMS, { grip:
+  [0.5, 3, 0.01] })` ; l'objet est modifié en place, donc le code relit ses constantes à chaque usage.
 - `src/core/settings.ts` : réglages joueur (`quality`, `volume`, `muted`, `units`, `camera`, `hud`).
   L'UI les modifie via `settings.set()`, `main.ts` s'abonne et répercute sur les modules.
 

@@ -13,6 +13,8 @@ export interface Settings {
 	units: 'kmh' | 'mph';
 	camera: CameraMode;
 	hud: boolean;
+	/** Effets de vitesse de la caméra (FOV, secousses). */
+	speedFx: boolean;
 }
 
 /** Clé préfixée par le slug : toutes les pages de f12.suns.red partagent l'origine. */
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
 	units: 'kmh',
 	camera: 'chase',
 	hud: true,
+	speedFx: true,
 });
 
 const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
@@ -45,6 +48,7 @@ function sanitize(raw: unknown): Settings {
 		units: r.units === 'mph' || r.units === 'kmh' ? r.units : d.units,
 		camera: CAMERAS.includes(r.camera as CameraMode) ? (r.camera as CameraMode) : d.camera,
 		hud: typeof r.hud === 'boolean' ? r.hud : d.hud,
+		speedFx: typeof r.speedFx === 'boolean' ? r.speedFx : d.speedFx,
 	};
 }
 

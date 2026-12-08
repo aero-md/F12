@@ -13,6 +13,7 @@ import type {
 	CreateAudio,
 	CreateCar,
 	CreateChaseCamera,
+	CreateFx,
 	CreateNight,
 	CreateUi,
 	CreateWorld,
@@ -173,7 +174,16 @@ export const createCar: CreateCar = () => {
 		a.add(lamp);
 	}
 
-	const specs = Object.freeze({ idleRpm: 800, redlineRpm: 8200, vtecRpm: 5600, gearCount: 4, topSpeed: 55 });
+	const specs = Object.freeze({
+		idleRpm: 800,
+		redlineRpm: 8200,
+		vtecRpm: 5600,
+		gearCount: 4,
+		topSpeed: 55,
+		cylinders: 4,
+		layout: 'inline' as const,
+		turbo: false,
+	});
 	const GEAR_TOP = [0, 14, 25, 38, 55]; // vitesse (m/s) au rupteur sur chaque rapport
 
 	const state: CarState = {
@@ -195,6 +205,12 @@ export const createCar: CreateCar = () => {
 		highBeam: false,
 		impact: 0,
 		road: null,
+		wheels: [0, 1, 2, 3].map(() => ({
+			contact: new THREE.Vector3(),
+			slip: 0,
+			grounded: true,
+			surface: 'asphalt' as const,
+		})) as unknown as CarState['wheels'],
 	};
 	const proj = newRoadProjection();
 	const ground = newGround();
@@ -270,10 +286,15 @@ export const createCar: CreateCar = () => {
 			state.slip = clamp(Math.abs(state.steerAngle) * a * 0.03 + (input.handbrake && a > 2 ? 0.8 : 0), 0, 1);
 			tail.emissiveIntensity = state.braking ? 3 : 0.6;
 
-			for (const w of wheels) {
+			wheels.forEach((w, i) => {
 				w.mesh.rotation.x -= (speed * dt) / R;
 				if (w.front) w.pivot.rotation.y = -state.steerAngle;
-			}
+				const ws = state.wheels[i];
+				w.pivot.getWorldPosition(ws.contact);
+				ws.contact.y = ground.height;
+				ws.slip = state.slip;
+				ws.surface = ground.surface;
+			});
 		},
 		reset(position, heading) {
 			object.position.copy(position);
@@ -332,6 +353,7 @@ export const createChaseCamera: CreateChaseCamera = (camera) => {
 		setMode(m) {
 			mode = m;
 		},
+		setSpeedFx() {}, // le stub n'a pas d'effets de vitesse
 		update(dt, car, world) {
 			place(dt, car, world, false);
 		},
@@ -487,6 +509,15 @@ export const createUi: CreateUi = (root, hooks) => {
 	};
 	return ui;
 };
+
+/* ── Effets : aucun ────────────────────────────────────────────────────────── */
+
+export const createFx: CreateFx = () => ({
+	update() {},
+	reset() {},
+	setQuality() {},
+	dispose() {},
+});
 
 /* ── Audio : muet ──────────────────────────────────────────────────────────── */
 

@@ -24,7 +24,7 @@ export interface Menu {
 	dispose(): void;
 }
 
-type SegKey = 'car' | 'quality' | 'units' | 'camera' | 'hud';
+type SegKey = 'car' | 'quality' | 'units' | 'camera' | 'speedFx' | 'hud';
 
 function seg(key: SegKey, label: string, options: readonly (readonly [string, string])[]): string {
 	const buttons = options
@@ -87,7 +87,11 @@ export function createMenu(root: HTMLElement, hooks: MenuHooks): Menu {
 							['chase', S.cameraChase],
 							['bumper', S.cameraBumper],
 						])}
-						${seg('hud', S.hud, [
+						${seg('speedFx', S.speedFx, [
+								['1', S.speedFxOn],
+								['0', S.speedFxOff],
+							])}
+							${seg('hud', S.hud, [
 							['1', S.hudOn],
 							['0', S.hudOff],
 						])}
@@ -130,6 +134,7 @@ export function createMenu(root: HTMLElement, hooks: MenuHooks): Menu {
 			quality: s.quality,
 			units: s.units,
 			camera: s.camera,
+			speedFx: s.speedFx ? '1' : '0',
 			hud: s.hud ? '1' : '0',
 		};
 		el.querySelectorAll<HTMLElement>('[data-setting]').forEach((group) => {
@@ -180,6 +185,7 @@ export function createMenu(root: HTMLElement, hooks: MenuHooks): Menu {
 			if (!b || !key) return;
 			const v = b.dataset.value!;
 			if (key === 'hud') settings.set({ hud: v === '1' });
+			if (key === 'speedFx') settings.set({ speedFx: v === '1' });
 			else settings.set({ [key]: v } as Partial<Settings>);
 		}
 	});

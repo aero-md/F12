@@ -2,6 +2,7 @@
 import './core/base.css';
 import * as THREE from 'three';
 import { createAudio as realAudio } from './audio';
+import { createFx as realFx } from './fx';
 import { createCar as realCar, createChaseCamera as realCamera } from './car';
 import { settings, type Settings } from './core/settings';
 import { shared } from './core/shared';
@@ -13,7 +14,7 @@ import { createWorld as realWorld } from './world';
 
 /* ── Paramètres d'URL ───────────────────────────────────────────────────────
  * ?seed=123        route donnée (entier 32 bits), sinon tirée au hasard
- * ?stub=world,car  force le stub de zones (world, car, camera, night, ui, audio)
+ * ?stub=world,car  force le stub de zones (world, car, camera, night, fx, ui, audio)
  */
 const params = new URLSearchParams(location.search);
 const stubbed = new Set((params.get('stub') ?? '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -25,6 +26,7 @@ const createChaseCamera = pick('camera', realCamera, stubs.createChaseCamera);
 const createNight = pick('night', realNight, stubs.createNight);
 const createUi = pick('ui', realUi, stubs.createUi);
 const createAudio = pick('audio', realAudio, stubs.createAudio);
+const createFx = pick('fx', realFx, stubs.createFx);
 if (stubbed.size) console.info('[nightroad] stubs :', [...stubbed].join(', '));
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -54,8 +56,10 @@ scene.add(car.object);
 
 const chase = createChaseCamera(camera);
 chase.setMode(settings.get().camera);
+chase.setSpeedFx(settings.get().speedFx);
 
 const night = createNight({ renderer, scene, camera, car, quality: settings.get().quality });
+const fx = createFx({ scene, car, quality: settings.get().quality });
 const audio = createAudio();
 const applyVolume = (s: Readonly<Settings>) => audio.setVolume(s.muted ? 0 : s.volume);
 applyVolume(settings.get());
@@ -67,6 +71,7 @@ function placeAtSpawn() {
 	world.update(0, sp.position);
 	car.reset(sp.position, sp.heading);
 	chase.snap(car, world);
+	fx.reset();
 }
 
 function resetCar() {
@@ -75,6 +80,7 @@ function resetCar() {
 	const pos = f.position.clone().addScaledVector(f.right, f.width / 4);
 	car.reset(pos, f.tangent);
 	chase.snap(car, world);
+	fx.reset();
 }
 
 function newRoad() {
@@ -118,9 +124,11 @@ settings.subscribe((next, prev) => {
 	if (next.quality !== prev.quality) {
 		world.setQuality(next.quality);
 		night.setQuality(next.quality);
+		fx.setQuality(next.quality);
 	}
 	if (next.volume !== prev.volume || next.muted !== prev.muted) applyVolume(next);
 	if (next.camera !== prev.camera) chase.setMode(next.camera);
+	if (next.speedFx !== prev.speedFx) chase.setSpeedFx(next.speedFx);
 	if (next.car !== prev.car) car.setModel(next.car);
 });
 
@@ -170,6 +178,7 @@ renderer.setAnimationLoop((now: number) => {
 	if (!paused) shared.uTime.value += dt;
 
 	world.update(dt, car.state.position);
+	if (!paused) fx.update(dt);
 
 	car.anchors.headlightL.getWorldPosition(hlL);
 	car.anchors.headlightR.getWorldPosition(hlR);
@@ -195,6 +204,7 @@ if (import.meta.env.DEV) {
 			car,
 			chase,
 			night,
+			fx,
 			ui,
 			audio,
 			settings,

@@ -8,6 +8,7 @@ import { isFormField } from './dom';
 import { GamepadSource, PAD } from './gamepad';
 import { createHud } from './hud';
 import { Controls, DRIVE_CODES } from './input';
+import { slideAngle } from './steering';
 import { createMenu } from './menu';
 import { createSplash } from './splash';
 import { S } from './strings';
@@ -227,7 +228,9 @@ export const createUi: CreateUi = (root, hooks) => {
 		},
 		update(dt, state, specs, info) {
 			pollPad();
+			pad.feel(dt, state, started && !paused);
 			controls.speed = state.speed;
+			controls.slide = slideAngle(state.velocity, state.forward);
 			if (info.seed !== seed) {
 				seed = info.seed;
 				menu.setSeed(seed);
