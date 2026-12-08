@@ -88,6 +88,8 @@ export interface DriftTuning {
 	assist: number;
 	assistMax: number;
 	exitRecover: number;
+	/** Glisse intelligente : décrochage arrière quand le volant est en butée à bonne vitesse. */
+	smart: number;
 }
 
 /**
@@ -147,7 +149,7 @@ export const CIVIC = profile(
 	},
 	{ mass: 1070, wheelbase: 2.635, halfTrack: 0.72, frontWeight: 0.62, cgHeight: 0.5, dragArea: 0.62, rolling: 0.011, halfWidth: 0.85, front: 2.17, rear: 2.01, yawRadius: 1.2 },
 	{ drive: 'FF', grip: 1.05, rearGrip: 1.06, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.36 },
-	{ yawW: 15, yawZ: 0.95, onset: 7, recover: 3.5, trail: 0.5, power: 0, over: 1.5, assist: 3, assistMax: 0.52, exitRecover: 3 },
+	{ yawW: 15, yawZ: 0.95, onset: 7, recover: 3.5, trail: 0.5, power: 0, over: 1.5, assist: 3, assistMax: 0.52, exitRecover: 3, smart: 0.3 },
 	kmh(230),
 	{ cylinders: 4, layout: 'inline', turbo: false },
 );
@@ -172,7 +174,7 @@ export const BMW = profile(
 	},
 	{ mass: 1460, wheelbase: 2.707, halfTrack: 0.71, frontWeight: 0.5, cgHeight: 0.5, dragArea: 0.66, rolling: 0.011, halfWidth: 0.86, front: 2.12, rear: 2.31, yawRadius: 1.3 },
 	{ drive: 'FR', grip: 1.08, rearGrip: 1.04, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.4 },
-	{ yawW: 12, yawZ: 0.8, onset: 7, recover: 2.6, trail: 0.5, power: 0.45, over: 1.75, assist: 1.6, assistMax: 0.52, exitRecover: 1.5 },
+	{ yawW: 12, yawZ: 0.8, onset: 7, recover: 2.6, trail: 0.5, power: 0.45, over: 1.75, assist: 1.6, assistMax: 0.52, exitRecover: 1.5, smart: 0.13 },
 	kmh(255),
 	{ cylinders: 6, layout: 'inline', turbo: false },
 );
@@ -197,7 +199,7 @@ export const PORSCHE = profile(
 	},
 	{ mass: 1470, wheelbase: 2.261, halfTrack: 0.74, frontWeight: 0.4, cgHeight: 0.48, dragArea: 0.74, rolling: 0.011, halfWidth: 0.93, front: 2.05, rear: 2.2, yawRadius: 1.42 },
 	{ drive: 'RR', grip: 1.1, rearGrip: 1.12, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.43 },
-	{ yawW: 7, yawZ: 0.55, onset: 3.2, recover: 1.0, trail: 0.5, power: 0.5, over: 2.1, assist: 0.9, assistMax: 0.52, exitRecover: 1 },
+	{ yawW: 7, yawZ: 0.55, onset: 3.2, recover: 1.0, trail: 0.5, power: 0.5, over: 2.1, assist: 0.9, assistMax: 0.52, exitRecover: 1, smart: 0.15 },
 	kmh(280),
 	{ cylinders: 6, layout: 'flat', turbo: true },
 );

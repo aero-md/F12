@@ -3,7 +3,7 @@
 // étage de lissage (la rampe), un lacet qui part tout de suite, monte sans à-coup ni dépassement et
 // se stabilise vite, un gain un peu plus bas qu'avant à vitesse moyenne et haute.
 import { describe, expect, test } from 'bun:test';
-import { STEERING, maxYawRate, steerCurve } from '../../src/car/dynamics';
+import { STEERING, maxYawRate, steerCurve, steerCurveAt } from '../../src/car/dynamics';
 import { PROFILES } from '../../src/car/profiles';
 import { stepKeyboardSteer } from '../../src/ui/steering';
 import { DT, input, openWorld, spawn, toSpeed } from './helpers';
@@ -102,15 +102,23 @@ describe('gain du volant', () => {
 		expect(steerCurve(-0.5)).toBeCloseTo(-steerCurve(0.5), 9);
 	});
 
-	test('un peu plus bas qu’avant à vitesse moyenne et haute', () => {
-		// Ancien modèle : pleine butée plafonnée à 1,6 g × adhérence au-delà de ~30 km/h.
+	// Deux demandes successives : un volant un peu moins sensible en ville et sur route (50-90 km/h),
+	// puis plus de sous-virage à haute vitesse. Au-delà de ~100 km/h la BUTÉE porte donc plus loin
+	// qu'avant, mais le petit braquage reste doux (pente au centre plus basse qu'avant).
+	test('un peu plus bas qu’avant en ville et sur route, la butée porte loin à haute vitesse', () => {
+		// Ancien modèle : pleine butée plafonnée à 1,6 g × adhérence au-delà de ~30 km/h, pente au centre 1,6.
 		const grip = 1.05;
-		for (const kmh of [50, 90, 130]) {
+		const old = (kmh: number) => (1.6 * grip * 9.81) / (kmh / 3.6);
+		for (const kmh of [50, 90]) {
+			const now = maxYawRate(kmh / 3.6, grip);
+			expect(now).toBeLessThan(old(kmh) * 0.97);
+			expect(now).toBeGreaterThan(old(kmh) * 0.8);
+		}
+		for (const kmh of [150, 180]) {
 			const u = kmh / 3.6;
-			const old = (1.6 * grip * 9.81) / u;
-			const now = maxYawRate(u, grip);
-			expect(now).toBeLessThan(old * 0.97);
-			expect(now).toBeGreaterThan(old * 0.8);
+			expect(maxYawRate(u, grip)).toBeGreaterThan(old(kmh) * 1.25);
+			// Petit braquage (0,1) : pas plus nerveux qu'avant (ancienne pente au centre × ancienne butée).
+			expect(steerCurveAt(0.1, u) * maxYawRate(u, grip)).toBeLessThan(0.1 * 1.6 * old(kmh));
 		}
 		expect(STEERING.turnHigh).toBeLessThan(STEERING.turnLow);
 	});

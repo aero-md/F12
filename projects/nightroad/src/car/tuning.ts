@@ -3,7 +3,7 @@
 // propres objets (profiles.ts) : changer de voiture garde les réglages de chacune.
 // Sans `?tune`, registerTune ne fait rien.
 import { registerTune } from '../core/tune';
-import { STEERING, SUSPENSION, WALL } from './dynamics';
+import { ASSIST, STEERING, SUSPENSION, WALL } from './dynamics';
 import { PROFILES } from './profiles';
 
 const NAMES = { civic: 'Civic', bmw: 'BMW', porsche: 'Porsche' } as const;
@@ -34,7 +34,30 @@ for (const p of Object.values(PROFILES)) {
 		assistMax: [0.1, 1, 0.01],
 		exitRecover: [0, 8, 0.1],
 	});
+	registerTune(`${car} · Glisse intelligente`, p.drift, { smart: [0, 0.8, 0.01] });
 }
+
+registerTune('Voiture · Commun · Haute vitesse', STEERING, {
+	turnFast: [1, 3.5, 0.01],
+	turnFastAt: [27, 80, 0.5],
+	progressiveFast: [-0.9, 0.9, 0.01],
+	latMargin: [0, 1, 0.01],
+	slideKeep: [0, 1, 0.01],
+});
+registerTune('Voiture · Commun · Glisse intelligente', STEERING, {
+	smartSteer: [0.5, 1, 0.01],
+	smartFrom: [5, 60, 0.5],
+	smartTo: [6, 80, 0.5],
+});
+registerTune('Voiture · Commun · Rattrapage (sens de la route)', ASSIST, {
+	look: [0, 30, 0.5],
+	lookTime: [0, 1.5, 0.05],
+	giveUp: [0.5, 3, 0.05],
+	memory: [0.1, 5, 0.1],
+	road: [0, 3, 0.05],
+	pairShare: [0.1, 1, 0.01],
+	hold: [0.5, 10, 0.1],
+});
 
 registerTune('Voiture · Commun · Braquage', STEERING, {
 	lock: [0.3, 0.9, 0.01],
@@ -60,4 +83,5 @@ registerTune('Voiture · Commun · Rebond sur les murs', WALL, {
 registerTune('Voiture · Commun · Roulis et tangage', SUSPENSION, {
 	pitchGain: [0, 2, 0.01],
 	rollGain: [0, 1, 0.01],
+	rollMaxG: [0.5, 4, 0.05],
 });

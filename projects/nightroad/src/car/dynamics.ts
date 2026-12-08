@@ -13,7 +13,7 @@
 // Zéro allocation par frame : tout l'état est en champs numériques.
 import { Vector3 } from 'three';
 import type { CarInput, Ground, RoadProjection, Surface, World } from '../core/types';
-import { newGround, newRoadProjection } from '../core/util';
+import { newGround, newRoadFrame, newRoadProjection } from '../core/util';
 import { Engine, GEARBOX, Transmission, engineBrakeAt, overallRatio, wheelRpm } from './drivetrain';
 import { CIVIC, type CarProfile } from './profiles';
 
@@ -36,6 +36,8 @@ export const SUSPENSION = {
 	/** Gains visuels du tangage (freinage, accélération) et du roulis (virage). */
 	pitchGain: 0.8,
 	rollGain: 0.2,
+	/** Accélération latérale (×g) au-delà de laquelle le roulis n'augmente plus. */
+	rollMaxG: 1.7,
 };
 
 export const STEERING = {
@@ -54,28 +56,60 @@ export const STEERING = {
 	turnFrom: 12,
 	turnTo: 26,
 	/**
+	 * Au-delà de `turnTo`, l'autorité remonte jusqu'à `turnFast` à `turnFastAt` (m/s) : on enroule un
+	 * virage de 80 m à 150 km/h au lieu de tirer tout droit.
+	 */
+	turnFast: 2.2,
+	turnFastAt: 44,
+	/**
 	 * Courbe du volant : lacet ∝ s·(1 + p·(1 − |s|)). Pente 1 + p au centre, 1 − p en butée : progressive,
 	 * sans coude ni seuil (l'ancien modèle saturait d'un coup vers la mi-course).
 	 */
 	progressive: 0.6,
+	/** Même courbe à haute vitesse (même fondu que `turnFast`) : < 0 = doux au centre, la butée porte loin. */
+	progressiveFast: -0.2,
 	/** Réponse du lacet au volant : pulsation (rad/s), amortissement critique (pas de dépassement). */
 	yawW: 26,
 	/** Accroche latérale (×g × adhérence) : la vitesse qui pivote vers le cap. Au-dessus de `turn*`. */
 	latGrip: 1.6,
+	/** L'accroche latérale reste au moins à l'autorité du volant plus cette marge : la vitesse suit le cap. */
+	latMargin: 0.2,
+	/** Part de la vitesse latérale reprise par l'accroche qui est rendue vers l'avant (le reste frotte). */
+	slideKeep: 0.85,
+	/**
+	 * Glisse intelligente : braquage au-delà de `smartSteer` (|s|) et vitesse au-delà de `smartFrom`
+	 * (pleine à `smartTo`, m/s) → l'arrière décroche (force par voiture, `drift.smart`).
+	 */
+	smartSteer: 0.85,
+	smartFrom: 26,
+	smartTo: 36,
 };
+
+/** Fondu 0..1 de la haute vitesse (au-delà de `turnTo`). */
+function fastBlend(speed: number): number {
+	const t = clamp((Math.abs(speed) - STEERING.turnTo) / Math.max(STEERING.turnFastAt - STEERING.turnTo, 0.1), 0, 1);
+	return t * t * (3 - 2 * t);
+}
 
 /** Accélération latérale (×g × adhérence) que donne la pleine butée à la vitesse |u|. */
 export function turnAuthority(speed: number): number {
 	const a = STEERING.turnFrom;
 	const b = Math.max(STEERING.turnTo, a + 0.1);
 	const t = clamp((Math.abs(speed) - a) / (b - a), 0, 1);
-	return STEERING.turnLow + (STEERING.turnHigh - STEERING.turnLow) * t * t * (3 - 2 * t);
+	const mid = STEERING.turnLow + (STEERING.turnHigh - STEERING.turnLow) * t * t * (3 - 2 * t);
+	return mid + (STEERING.turnFast - STEERING.turnHigh) * fastBlend(speed);
 }
 
 /** Part du lacet maximal donnée par le braquage s (-1..1) : monotone, sans coude. */
 export function steerCurve(s: number): number {
 	const a = Math.abs(s);
 	return s * (1 + STEERING.progressive * (1 - a));
+}
+
+/** Courbe du volant à la vitesse |u| : progressive en ville, douce au centre à haute vitesse. */
+export function steerCurveAt(s: number, speed: number): number {
+	const p = STEERING.progressive + (STEERING.progressiveFast - STEERING.progressive) * fastBlend(speed);
+	return s * (1 + p * (1 - Math.abs(s)));
 }
 
 /** Lacet (rad/s) à pleine butée à la vitesse |u| : cinématique à basse vitesse, accroche au-delà. */
@@ -110,6 +144,23 @@ const ROLLING_OFF: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 
 
 /** Rattrapage assisté : vitesse minimale (m/s). Le reste de la glisse est par voiture (profile.drift). */
 const ASSIST_MIN_SPEED = 3;
+
+/** Rattrapage dans le sens de la route (réglable). */
+export const ASSIST = {
+	/** Regard en avant sur la route : distance fixe (m) plus vitesse × `lookTime` (s). */
+	look: 5,
+	lookTime: 0.35,
+	/** Au-delà de cet écart de cap avec la route (rad, ~100°), demi-tour volontaire : on n'impose rien. */
+	giveUp: 1.75,
+	/** L'assistance reste un moment après la glisse (décroissance, 1/s), le temps de remettre dans l'axe. */
+	memory: 0.8,
+	/** Retour de la trajectoire vers l'axe de la route : gain relatif à `drift.assist` (personnalité). */
+	road: 1,
+	/** Part de l'accroche latérale utilisable pour faire tourner la trajectoire (la vitesse suit le nez). */
+	pairShare: 0.6,
+	/** Rémanence de la sortie de glisse (1/s). */
+	hold: 3,
+};
 /** Civic : les gaz remettent droite (accroche et reprise renforcées). */
 const FF_PULL = 2.5;
 /** Civic : force du redressement par les gaz (rad/s par rad de dérive). */
@@ -213,6 +264,17 @@ export class CarPhysics {
 	private airTime = 0;
 	/** Durée du freinage en braquant en cours (le décrochage au freinage est transitoire). */
 	private trailTime = 0;
+	/** Mémoire de glisse (1 → 0) : le rattrapage continue un peu après la fin de la dérive. */
+	private slideMem = 0;
+	/** Poids de sortie de glisse, avec rémanence. */
+	private exitHold = 0;
+	/** Sens de la route un peu devant, horizontal unitaire, dans le sens de marche (`roadOk` si connu). */
+	private roadOk = false;
+	private roadDX = 0;
+	private roadDZ = -1;
+	/** Sens de marche sur la route (+1 vers s croissant, -1 sinon, 0 inconnu). */
+	private roadSign = 0;
+	private readonly ahead = newRoadFrame();
 	private stepSlip = 0;
 	/** Repère de chaussée de la dernière projection (voir `supportFloor`). */
 	private readonly sup = new Float64Array(10);
@@ -267,6 +329,10 @@ export class CarPhysics {
 		this.speed = this.lateral = this.accel = this.latAccel = 0;
 		this.rearGrip = 1;
 		this.trailTime = 0;
+		this.slideMem = 0;
+		this.exitHold = 0;
+		this.roadOk = false;
+		this.roadSign = 0;
 		this.throttle = this.brake = 0;
 		this.slip = this.spin = this.impact = 0;
 		this.wheelSlip.fill(0);
@@ -303,6 +369,7 @@ export class CarPhysics {
 		const h = dt / n;
 		let slip = 0;
 		this.stepWheel.fill(0);
+		this.aimRoad(world);
 		for (let i = 0; i < n; i++) {
 			this.step(h, world);
 			if (this.stepSlip > slip) slip = this.stepSlip;
@@ -320,6 +387,31 @@ export class CarPhysics {
 			this.wheelSlip[i] = this.contact[i] ? w + (s - w) * (1 - Math.exp(-(s > w ? 14 : 6) * dt)) : 0;
 		}
 		if (!Number.isFinite(this.px + this.py + this.pz + this.vx + this.vy + this.vz + this.yaw + this.turn)) this.recover();
+	}
+
+	/**
+	 * Sens de la route un peu devant (selon la vitesse), dans le sens où roule la voiture : la cible du
+	 * rattrapage. Une fois par frame, sur la dernière projection.
+	 */
+	private aimRoad(world: World) {
+		this.roadOk = false;
+		if (!this.hasRoad) return;
+		const t = this.road.frame.tangent;
+		const sp = Math.hypot(this.vx, this.vz);
+		// Sens de marche avec hystérésis : il ne bascule que quand la vitesse part franchement dans
+		// l'autre sens (sinon, voiture en travers, la cible se retournerait d'une frame à l'autre).
+		const along = sp > 0.5 ? (t.x * this.vx + t.z * this.vz) / sp : 0;
+		if (this.roadSign === 0) this.roadSign = along >= 0 ? 1 : -1;
+		else if (along > 0.5) this.roadSign = 1;
+		else if (along < -0.5) this.roadSign = -1;
+		const dir = this.roadSign;
+		world.sample(Math.max(0, this.road.s + dir * (ASSIST.look + sp * ASSIST.lookTime)), this.ahead);
+		const a = this.ahead.tangent;
+		const len = Math.hypot(a.x, a.z);
+		if (!(len > 1e-6)) return;
+		this.roadDX = (dir * a.x) / len;
+		this.roadDZ = (dir * a.z) / len;
+		this.roadOk = true;
 	}
 
 	/** Pose la caisse à plat sur le sol sous les quatre roues (après un reset). */
@@ -490,19 +582,37 @@ export class CarPhysics {
 		const steerAbs = Math.abs(this.steer);
 		this.steerAngle = this.steer * steerLimit(absU, L);
 		const muC = muF * 0.55 + muR * 0.45;
-		// Lacet visé : courbe progressive du braquage, bornée par l'accroche à pleine butée.
-		const rSteer = steerCurve(this.steer) * maxYawRate(absU, muC, L) * (u < 0 ? -1 : 1);
+		// Lacet visé : courbe du braquage (douce au centre à haute vitesse), bornée par l'accroche à pleine butée.
+		const rSteer = steerCurveAt(this.steer, absU) * maxYawRate(absU, muC, L) * (u < 0 ? -1 : 1);
 		const beta = u > 3 ? Math.atan2(v, u) : 0;
 		// Après un choc contre un mur, la vitesse appartient au mur le temps que le cap se réaligne :
 		// la dérive qu'il a créée n'est pas une glisse (ni survirage, ni aide, ni accroche qui ramène
 		// la vitesse vers le mur).
 		const wallW = clamp(Math.abs(this.wallTurn) / 0.1, 0, 1);
 		const sliding = Math.abs(beta) * (1 - wallW);
-		// Sortie de glisse : volant relâché ou contre-braqué, même un peu. `into` = part du braquage qui
-		// entretient la glisse (vers l'intérieur, à l'opposé de la vitesse) ; au-delà de 0,35, le joueur
-		// drifte exprès et l'assistance s'efface.
+		// Cap de la route un peu devant, dans le sens de marche (calculé par update) : écart signé du nez,
+		// + = la route part à droite. Au-delà de `giveUp` (demi-tour volontaire), on n'impose rien.
+		let roadErr = 0;
+		let roadOk = false;
+		if (this.roadOk) {
+			const dx = this.roadDX;
+			const dz = this.roadDZ;
+			roadErr = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+			roadOk = Math.abs(roadErr) < ASSIST.giveUp;
+		}
+		// Sortie de glisse : volant relâché ou contre-braqué, même un peu, pendant la glisse et un court
+		// moment après (`slideMem`). `against` = part du braquage qui s'oppose au retour dans l'axe ; au-delà
+		// de 0,35, le joueur garde la main (drift voulu, demi-tour).
+		this.slideMem = sliding > 0.08 ? 1 : this.slideMem * Math.exp(-ASSIST.memory * h);
+		const against = roadOk ? -this.steer * Math.sign(roadErr) : -this.steer * (beta >= 0 ? 1 : -1);
+		const active = sliding > 0.02 ? 1 : this.slideMem > 0.02 ? this.slideMem : 0;
+		const exitNow = active > 0 && u > ASSIST_MIN_SPEED ? active * clamp(1 - (against - 0.05) / 0.3, 0, 1) : 0;
+		// Rémanence : quand la dérive repasse par zéro, un contre-braquage encore tenu devient « vers
+		// l'intérieur » de l'autre côté ; la sortie ne s'éteint pas d'un coup (pas de coup de queue).
+		this.exitHold = Math.max(exitNow, this.exitHold * Math.exp(-ASSIST.hold * h));
+		const exitW = u > ASSIST_MIN_SPEED ? this.exitHold : 0;
+		// `into` : le braquage entretient la glisse (vers l'intérieur, à l'opposé de la vitesse).
 		const into = -this.steer * (beta >= 0 ? 1 : -1);
-		const exitW = sliding > 0.02 && u > ASSIST_MIN_SPEED ? clamp(1 - (into - 0.05) / 0.3, 0, 1) : 0;
 
 		// Adhérence arrière visée : freinage en entrée de virage, gaz selon la transmission, frein à main.
 		let gTarget = 1;
@@ -529,6 +639,14 @@ export class CarPhysics {
 				gTarget -= tune.power * clamp((thr - 0.4) / 0.5, 0, 1) * clamp(sliding / 0.2, 0.4, 1) * (1 - 0.5 * exitW);
 			}
 		}
+		// Glisse intelligente : volant près de la butée à bonne vitesse, l'avant ne peut pas donner plus ;
+		// l'arrière décroche et la voiture pivote au lieu de tirer tout droit (bornée par l'aide à
+		// `slideLimit`, éteinte dès que le volant s'ouvre).
+		const smartW =
+			clamp((steerAbs - STEERING.smartSteer) / Math.max(1 - STEERING.smartSteer, 0.01), 0, 1) *
+			clamp((absU - STEERING.smartFrom) / Math.max(STEERING.smartTo - STEERING.smartFrom, 0.1), 0, 1) *
+			(sliding > 0.06 && into < 0 ? 0 : 1);
+		if (u > 0 && rc > 0) gTarget -= tune.smart * smartW;
 		if (this.handbrake && absU > 3 && rc > 0) gTarget = Math.min(gTarget, 0.25);
 		gTarget = clamp(gTarget, 0.15, 1);
 		this.rearGrip += (gTarget - this.rearGrip) * (1 - Math.exp(-(gTarget < this.rearGrip ? tune.onset : recover) * h));
@@ -545,9 +663,24 @@ export class CarPhysics {
 		// Aide : au-delà de la dérive maximale, on ramène le cap vers la trajectoire (jamais de tête-à-queue).
 		const bMax = hd.slideLimit;
 		if (beta > bMax || beta < -bMax) rDrive += 12 * (beta - clamp(beta, -bMax, bMax)) * (1 - wallW);
-		// Rattrapage assisté : volant relâché ou contre-braqué, le nez revient vers la trajectoire
-		// d'autant plus vite que la dérive est grande (s'éteint avec elle : pas de dépassement).
-		rDrive += exitW * tune.assist * clamp(beta, -tune.assistMax, tune.assistMax) * (1 - wallW);
+		// Rattrapage assisté : volant relâché ou contre-braqué, le nez revient dans le SENS DE LA ROUTE
+		// (tangente un peu devant), d'autant plus vite qu'il en est loin ; la vitesse suit le cap par
+		// l'accroche. Sans route connue, vers la trajectoire.
+		// Deux parts : le nez se recale sur la vitesse (dérive → 0), et la paire nez + vitesse tourne
+		// vers l'axe de la route, assez lentement pour que l'accroche fasse suivre la vitesse (pas de
+		// contre-glisse).
+		let assistYaw = tune.assist * clamp(beta, -tune.assistMax, tune.assistMax);
+		if (roadOk) {
+			const course = roadErr - beta;
+			const follow = (muC * G * Math.max(STEERING.latGrip, turnAuthority(absU) + STEERING.latMargin)) / Math.max(absU, 3);
+			const pairMax = ASSIST.pairShare * follow;
+			// Avec le lacet que demande déjà le volant, la vitesse doit pouvoir suivre (≤ 90 % de l'accroche).
+			const room = 0.9 * follow;
+			const lo = Math.max(-pairMax, Math.min(0, -room - rSteer));
+			const hi = Math.min(pairMax, Math.max(0, room - rSteer));
+			assistYaw += clamp(tune.assist * ASSIST.road * course, lo, hi);
+		}
+		rDrive += exitW * assistYaw * (1 - wallW);
 		// En sortie, la part de la glisse s'éteint, amortie au moins critiquement (pas d'effet ressort).
 		const rSlide = side * tune.over * loose * clamp(absU / 15, 0, 1.2) * (1 - exitW);
 		if (fc > 0) {
@@ -591,11 +724,14 @@ export class CarPhysics {
 		// Dévers, puis accroche latérale : la vitesse pivote vers le cap (moins quand l'arrière glisse).
 		v -= G * slopeR * 0.6 * ac * h;
 		// La glisse oriente la caisse, pas la trajectoire : l'accroche latérale ne baisse pas (arcade).
-		let latGrip = muC * G * STEERING.latGrip * ac * latBoost * (1 - 0.85 * wallW);
+		let latGrip = muC * G * Math.max(STEERING.latGrip, turnAuthority(absU) + STEERING.latMargin) * ac * latBoost * (1 - 0.85 * wallW);
 		if (sliding > bMax) latGrip *= 1.6;
 		const grip = latGrip * h;
 		const vBefore = v;
 		v = v > grip ? v - grip : v < -grip ? v + grip : 0;
+		// L'accroche réoriente la vitesse plus qu'elle ne la freine : une glisse ne tue pas l'élan.
+		const lost = vBefore * vBefore - v * v;
+		if (lost > 0 && u > 1) u = Math.sqrt(u * u + STEERING.slideKeep * lost);
 		this.vx = -sy2 * u + cy2 * v;
 		this.vz = -cy2 * u - sy2 * v;
 
@@ -610,7 +746,9 @@ export class CarPhysics {
 		/* ── Vertical : pilonnement, tangage, roulis ── */
 		this.vy += (sumF / M - G) * h;
 		this.pitchRate += ((tqP + M * this.accel * c.cgHeight * SUSPENSION.pitchGain) / this.pitchI) * h;
-		this.rollRate += ((tqR + M * this.latAccel * c.cgHeight * SUSPENSION.rollGain) / this.rollI) * h;
+		// Roulis visuel plafonné : au-delà de `rollMaxG`, la caisse ne penche plus davantage (arcade).
+		const rollAcc = clamp(this.latAccel, -SUSPENSION.rollMaxG * G, SUSPENSION.rollMaxG * G);
+		this.rollRate += ((tqR + M * rollAcc * c.cgHeight * SUSPENSION.rollGain) / this.rollI) * h;
 		if (ac === 0) {
 			// En l'air : la caisse se recale doucement sur le sol en dessous (réception à plat).
 			const gp = Math.atan(slopeF);

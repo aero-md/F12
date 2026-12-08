@@ -2,8 +2,8 @@
 import { Vector3 } from 'three';
 import { wheelRpm } from '../../src/car/drivetrain';
 import { createWorld } from '../../src/core/stubs';
-import type { CarInput, Ground, World } from '../../src/core/types';
-import { newGround } from '../../src/core/util';
+import type { CarInput, Ground, RoadFrame, World } from '../../src/core/types';
+import { newGround, newRoadFrame, newRoadProjection } from '../../src/core/util';
 import { CarPhysics } from '../../src/car/dynamics';
 import { CIVIC, type CarProfile } from '../../src/car/profiles';
 
@@ -34,6 +34,48 @@ export function openWorld(surface: Ground['surface'] = 'asphalt', height = (_x: 
 	};
 }
 
+/**
+ * Route circulaire à droite de rayon `radius`, plate, sans murs : départ à l'origine cap -Z, centre en
+ * (radius, 0, 0). `lateral` > 0 vers l'intérieur (la droite de la route).
+ */
+export function circleWorld(radius: number): World {
+	const base = createWorld({ seed: 1, quality: 'low' });
+	const frame = (s: number, out: RoadFrame) => {
+		const t = s / radius;
+		out.s = s;
+		out.position.set(radius - radius * Math.cos(t), 0, -radius * Math.sin(t));
+		out.tangent.set(Math.sin(t), 0, -Math.cos(t));
+		out.up.set(0, 1, 0);
+		out.right.set(Math.cos(t), 0, Math.sin(t));
+		out.width = 6;
+		return out;
+	};
+	return {
+		...base,
+		sample: (s, out = newRoadFrame()) => frame(s, out),
+		project(p, hint, out = newRoadProjection()) {
+			let t = Math.atan2(-p.z, radius - p.x);
+			if (hint !== undefined) {
+				const h = hint / radius;
+				t += Math.round((h - t) / (2 * Math.PI)) * 2 * Math.PI;
+			}
+			frame(Math.max(0, t) * radius, out.frame);
+			out.s = out.frame.s;
+			out.lateral = radius - Math.hypot(p.x - radius, p.z);
+			out.wallLeft = -Infinity;
+			out.wallRight = Infinity;
+			return out;
+		},
+		groundAt(_x, _z, out = newGround()) {
+			out.height = 0;
+			out.normal.set(0, 1, 0);
+			out.surface = 'asphalt';
+			return out;
+		},
+		spawn: () => ({ position: new Vector3(0, 0, 0), heading: new Vector3(0, 0, -1) }),
+	};
+}
+
 export function spawn(profile: CarProfile = CIVIC, world: World = stubWorld()) {
 	const car = new CarPhysics(profile);
 	const sp = world.spawn();
@@ -57,6 +99,18 @@ export function toSpeed(car: CarPhysics, world: World, v: number) {
 	while (car.speed < v && n++ < 6000) car.update(DT, input(1), world);
 	while (car.speed > v + 0.3 && n++ < 9000) car.update(DT, input(0, 0.3), world);
 	for (let i = 0; i < 30; i++) car.update(DT, input(car.speed < v ? 0.5 : 0), world);
+}
+
+/** Met la voiture à `kmh` dans l'axe de son cap, sur le rapport qui convient (sans élan à prendre). */
+export function setSpeed(car: CarPhysics, kmh: number) {
+	const v = kmh / 3.6;
+	car.vx = -Math.sin(car.yaw) * v;
+	car.vz = -Math.cos(car.yaw) * v;
+	car.speed = v;
+	const p = car.profile.power;
+	let g = 1;
+	while (g < p.ratios.length && wheelRpm(p, v, g) > 0.75 * p.redline) g++;
+	car.trans.gear = g;
 }
 
 /** Dérive de la caisse : angle entre le cap et la vitesse (rad, signé). */
