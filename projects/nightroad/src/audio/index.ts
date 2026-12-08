@@ -1,22 +1,69 @@
 // Point d'entrée du son (zone « cockpit ») : main.ts importe `createAudio`.
 // WebAudio, synthèse pure : aucun fichier audio. Tous les nœuds sont créés une fois dans start() ;
 // update() ne fait que poser des cibles sur des AudioParam (aucune allocation par frame).
+import { registerTune } from '../core/tune';
 import type { Audio, CarSpecs, CarState, CreateAudio } from '../core/types';
-import { fillBrown, fillCrackle, fillCrickets, fillPink, fillWhite, rng } from './buffers';
+import { fillBrown, fillCrickets, fillGravelPings, fillGravelSpray, fillPink, fillWhite, rng } from './buffers';
 import { createEngineVoice, type EngineVoice } from './engine';
 import {
+	ENGINE_SOUNDS,
+	GRAVEL,
+	TURBO,
+	engineKind,
 	engineTargets,
 	grassLevel,
-	gravelLevel,
+	gravelContact,
+	gravelMix,
 	newEngineTargets,
+	newGravelContact,
+	newGravelMix,
+	newTurboState,
 	rollLevel,
 	squealLevel,
+	stepFade,
+	stepTurbo,
 	thudLevel,
 	windLevel,
 } from './mix';
 
 /** Durée du creux de charge à chaque passage de rapport montant, s. */
 const SHIFT_TIME = 0.17;
+
+/* Dosages par caractère moteur, réglables en direct avec ?tune. */
+const LEVEL = [0, 2, 0.01] as const;
+const AMOUNT = [0, 2.5, 0.01] as const;
+registerTune('Son · Civic (4 en ligne VTEC)', ENGINE_SOUNDS.i4, { level: LEVEL, bright: [0.4, 1.8, 0.01], bass: AMOUNT });
+registerTune('Son · BMW (6 en ligne)', ENGINE_SOUNDS.i6, {
+	level: LEVEL,
+	bright: [0.4, 1.8, 0.01],
+	bass: AMOUNT,
+	metal: AMOUNT,
+});
+registerTune('Son · Porsche (flat-6 turbo)', ENGINE_SOUNDS.flat6, {
+	level: LEVEL,
+	bright: [0.4, 1.8, 0.01],
+	bass: AMOUNT,
+	burble: AMOUNT,
+	whistle: AMOUNT,
+	pssh: AMOUNT,
+	psshShift: [0, 1, 0.01],
+});
+registerTune('Son · Gravier', GRAVEL, {
+	level: [0, 3, 0.01],
+	bright: [0.3, 2.5, 0.01],
+	density: [0, 2, 0.01],
+	metal: [0, 3, 0.01],
+	fadeIn: [0.02, 1, 0.01],
+	fadeOut: [0.02, 1.5, 0.01],
+});
+registerTune('Son · Turbo (pression)', TURBO, {
+	spoolStart: [0, 0.8, 0.01],
+	spoolFull: [0.1, 1, 0.01],
+	lagUp: [0.05, 3, 0.01],
+	lagDown: [0.05, 2, 0.01],
+	dumpTau: [0.01, 0.5, 0.005],
+	dumpMin: [0, 1, 0.01],
+});
 
 /** Cible lissée sur un AudioParam, qui ne réécrit que si la valeur bouge vraiment. */
 class Glide {
@@ -76,6 +123,7 @@ class Mixer {
 	private readonly engineGain: GainNode;
 	private readonly engineLevel: Glide;
 	private readonly eng = newEngineTargets();
+	private readonly turbo = newTurboState();
 	private prevGear = 1;
 	private shiftT = 0;
 
@@ -85,8 +133,18 @@ class Mixer {
 	private readonly squealF2: Glide;
 	private readonly roll: Glide;
 	private readonly rollF: Glide;
-	private readonly gravel: Glide;
-	private readonly gravelRate: Glide;
+	private readonly gravelRoll: Glide;
+	private readonly gravelRollF: Glide;
+	private readonly spray: Glide;
+	private readonly spray2: Glide;
+	private readonly sprayRate: Glide;
+	private readonly sprayRate2: Glide;
+	private readonly sprayLp: Glide;
+	private readonly gravelMetal: Glide;
+	private readonly gContact = newGravelContact();
+	private readonly gMix = newGravelMix();
+	private gravelCov = 0;
+	private gravelSlip = 0;
 	private readonly grass: Glide;
 	private readonly wind: Glide;
 	private readonly windF: Glide;
@@ -158,7 +216,9 @@ class Mixer {
 		const white = filled(ctx, 2.3, (d) => fillWhite(d, 11));
 		const pink = filled(ctx, 3.7, (d) => fillPink(d, 23));
 		const brown = filled(ctx, 2.9, (d) => fillBrown(d, 37));
-		const crackle = filled(ctx, 1.9, (d) => fillCrackle(d, sr, 41));
+		const sprayA = filled(ctx, 2.3, (d) => fillGravelSpray(d, sr, 41));
+		const sprayB = filled(ctx, 3.1, (d) => fillGravelSpray(d, sr, 59, 1.3));
+		const pings = filled(ctx, 5.3, (d) => fillGravelPings(d, sr, 73));
 
 		/* Moteur : la voix arrive plus tard (chargement du worklet). */
 		this.engineGain = gain(0);
@@ -191,12 +251,31 @@ class Mixer {
 		this.rollF = new Glide(ctx, rollLp.frequency, 0.1, 2);
 
 		/* Gravier : crépitement dont la densité suit la vitesse. */
-		const gravelGain = gain(0);
-		const gravelHp = filter('highpass', 900, 0.7);
-		const gravelSrc = loopSrc(crackle);
-		gravelSrc.connect(gravelHp).connect(gravelGain).connect(this.bus);
-		this.gravel = new Glide(ctx, gravelGain.gain, 0.06);
-		this.gravelRate = new Glide(ctx, gravelSrc.playbackRate, 0.1, 0.01);
+		/* Gravier : chuintement du gravier qui roule (rose, large bande dans le bas-médium) + pluie de
+		   gravillons projetés (rafales d'impacts large bande, deux couches) + cailloux contre la
+		   carrosserie (rares, métalliques). Filtres larges : jamais de bande étroite. */
+		const rollGainG = gain(0);
+		const rollBp = filter('bandpass', 450, 0.45);
+		loopSrc(pink, 1.7).connect(rollBp).connect(filter('lowpass', 1600, 0.5)).connect(rollGainG).connect(this.bus);
+		this.gravelRoll = new Glide(ctx, rollGainG.gain, 0.05);
+		this.gravelRollF = new Glide(ctx, rollBp.frequency, 0.1, 5);
+		const sprayLp = filter('lowpass', 3500, 0.5);
+		sprayLp.connect(filter('highpass', 110, 0.6)).connect(this.bus);
+		const sGain = gain(0);
+		const sSrc = loopSrc(sprayA);
+		sSrc.connect(sGain).connect(sprayLp);
+		const sGain2 = gain(0);
+		const sSrc2 = loopSrc(sprayB, 1.3);
+		sSrc2.connect(sGain2).connect(sprayLp);
+		this.spray = new Glide(ctx, sGain.gain, 0.05);
+		this.spray2 = new Glide(ctx, sGain2.gain, 0.05);
+		this.sprayRate = new Glide(ctx, sSrc.playbackRate, 0.2, 0.01);
+		this.sprayRate2 = new Glide(ctx, sSrc2.playbackRate, 0.2, 0.01);
+		this.sprayLp = new Glide(ctx, sprayLp.frequency, 0.1, 5);
+		const metalGain = gain(0);
+		loopSrc(pings, 0.6).connect(metalGain).connect(this.bus);
+		metalGain.connect(this.verbSend);
+		this.gravelMetal = new Glide(ctx, metalGain.gain, 0.05);
 
 		/* Herbe : frottement doux. */
 		const grassGain = gain(0);
@@ -294,11 +373,14 @@ class Mixer {
 		const speed = Math.abs(s.speed);
 
 		/* Moteur, avec un creux de charge à chaque rapport montant (boîte auto). */
-		if (s.gear > this.prevGear && this.prevGear >= 1) this.shiftT = SHIFT_TIME;
+		const shiftStart = s.gear > this.prevGear && this.prevGear >= 1;
+		if (shiftStart) this.shiftT = SHIFT_TIME;
 		this.prevGear = s.gear;
 		this.shiftT = Math.max(0, this.shiftT - dt);
-		const e = engineTargets(s.rpm, s.throttle, specs, this.shiftT / SHIFT_TIME, this.eng);
-		this.voice?.set(e.rpm, e.load, e.vtec, e.limiter, e.idleRpm, e.redlineRpm);
+		const snd = ENGINE_SOUNDS[engineKind(specs)];
+		stepTurbo(this.turbo, dt, s.rpm, s.throttle, specs, shiftStart, snd.psshShift);
+		const e = engineTargets(s.rpm, s.throttle, specs, this.shiftT / SHIFT_TIME, this.eng, this.turbo);
+		this.voice?.set(e);
 		this.engineLevel.to(this.voice ? 0.95 * e.gain : 0);
 
 		/* Pneus. */
@@ -308,8 +390,20 @@ class Mixer {
 		this.squealF2.to(1900 + 420 * s.slip);
 		this.roll.to(0.32 * rollLevel(speed, s.airborne, s.surface));
 		this.rollF.to(140 + 11 * Math.min(speed, 50));
-		this.gravel.to(0.55 * gravelLevel(speed, s.airborne, s.surface));
-		this.gravelRate.to(0.45 + Math.min(speed, 30) / 11);
+		// Gravier : selon la part de roues dessus et leur glisse, avec fondus d'entrée et de sortie
+		// (un frôlement d'accotement ne claque pas).
+		const gc = gravelContact(s.wheels, s.surface, s.slip, s.airborne, this.gContact);
+		this.gravelCov = stepFade(this.gravelCov, gc.coverage, dt, GRAVEL.fadeIn, GRAVEL.fadeOut);
+		this.gravelSlip = stepFade(this.gravelSlip, gc.slip, dt, 0.1, 0.3);
+		const g = gravelMix(speed, this.gravelCov, this.gravelSlip, this.gMix);
+		this.gravelRoll.to(g.roll);
+		this.gravelRollF.to(g.rollF);
+		this.spray.to(g.spray);
+		this.spray2.to(g.spray2);
+		this.sprayRate.to(g.rate);
+		this.sprayRate2.to(g.rate * 0.93);
+		this.sprayLp.to(g.sprayLp);
+		this.gravelMetal.to(g.metal);
 		this.grass.to(0.16 * grassLevel(speed, s.airborne, s.surface));
 
 		/* Vent : monte avec la vitesse ; l'ambiance s'efface un peu derrière. */

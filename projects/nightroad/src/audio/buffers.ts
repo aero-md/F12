@@ -70,27 +70,74 @@ export function loop(d: Float32Array, next: () => number, fade = Math.min(4096, 
 	return d;
 }
 
+/** Intervalle exponentiel (processus de Poisson) de taux `rate` par seconde. */
+const expo = (r: () => number, rate: number) => -Math.log(1 - r() * 0.999999) / rate;
+
 /**
- * Crépitement de gravier : impulsions éparses, brèves, d'amplitude et de signe aléatoires.
- * `density` = impulsions par seconde à vitesse de lecture 1.
+ * Pluie de gravillons projetés par les roues contre les passages de roue et le bas de caisse :
+ * des RAFALES (instants de Poisson, ~7/s) de 3 à 14 impacts serrés (Poisson aussi, sur 25-110 ms),
+ * plus des impacts isolés. Chaque impact est un éclat de bruit LARGE BANDE très bref (0,3-1,4 ms)
+ * avec un petit coup sourd de tôle/plastique ; amplitudes très inégales. Jamais de période ni de
+ * bande étroite. `density` multiplie le nombre de rafales. Bouclable (indices repliés).
  */
-export function fillCrackle(d: Float32Array, sampleRate: number, seed: number, density = 140): Float32Array {
+export function fillGravelSpray(d: Float32Array, sampleRate: number, seed: number, density = 1): Float32Array {
 	const r = rng(seed);
 	d.fill(0);
-	const n = Math.round((d.length / sampleRate) * density);
-	for (let k = 0; k < n; k++) {
-		const at = Math.floor(r() * d.length);
-		const amp = (0.25 + 0.75 * r() * r()) * (r() < 0.5 ? -1 : 1);
-		const len = Math.round(sampleRate * (0.0004 + 0.0018 * r()));
-		const tau = len / 3;
-		const ring = 0.3 + 0.6 * r();
+	const n = d.length;
+	const hit = (at: number, amp: number) => {
+		const tauN = sampleRate * (0.0003 + 0.0011 * r());
+		const tauB = sampleRate * (0.0015 + 0.0025 * r());
+		const w = (2 * Math.PI * (220 + 600 * r())) / sampleRate;
+		const sign = r() < 0.5 ? -1 : 1;
+		const len = Math.ceil(Math.max(tauN, tauB) * 5);
 		for (let j = 0; j < len; j++) {
-			const i = (at + j) % d.length;
-			// Petit clic amorti, légèrement oscillant (caillou qui tinte).
-			d[i] += amp * Math.exp(-j / tau) * Math.cos(j * ring);
+			const i = (at + j) % n;
+			d[i] += amp * ((r() * 2 - 1) * Math.exp(-j / tauN) + sign * 0.45 * Math.sin(j * w) * Math.exp(-j / tauB));
+		}
+	};
+	const end = n / sampleRate;
+	// Rafales.
+	for (let t = expo(r, 7 * density); t < end; t += expo(r, 7 * density)) {
+		const count = 3 + Math.floor(r() * 12);
+		const span = 0.025 + 0.085 * r();
+		const big = 0.3 + 0.7 * r();
+		for (let k = 0, u = 0; k < count; k++) {
+			u += expo(r, count / span);
+			const a = big * (0.2 + 0.8 * r() ** 2) * (1 - 0.5 * Math.min(1, u / span));
+			hit(Math.floor((t + u) * sampleRate), a);
 		}
 	}
-	return d;
+	// Impacts isolés.
+	for (let t = expo(r, 14 * density); t < end; t += expo(r, 14 * density)) hit(Math.floor(t * sampleRate), 0.1 + 0.5 * r() ** 3);
+	return normalize(d, 0.12);
+}
+
+/**
+ * Cailloux contre la carrosserie : rares (Poisson, ~1,3/s), plus sonores, timbre métallique fait de
+ * trois partiels INHARMONIQUES tirés au hasard (1,3-4,8 kHz) qui s'éteignent en 8-30 ms : chaque
+ * coup sonne différemment, rien de périodique. Bouclable.
+ */
+export function fillGravelPings(d: Float32Array, sampleRate: number, seed: number, rate = 1.3): Float32Array {
+	const r = rng(seed);
+	d.fill(0);
+	const n = d.length;
+	for (let t = expo(r, rate); t * sampleRate < n; t += expo(r, rate)) {
+		const at = Math.floor(t * sampleRate);
+		const amp = 0.4 + 0.6 * r();
+		const tau = sampleRate * (0.008 + 0.022 * r());
+		const f0 = 1300 + 1800 * r();
+		const w1 = (2 * Math.PI * f0) / sampleRate;
+		const w2 = w1 * (1.38 + 0.3 * r());
+		const w3 = w1 * (2.05 + 0.5 * r());
+		const len = Math.ceil(tau * 5);
+		for (let j = 0; j < len; j++) {
+			const i = (at + j) % n;
+			const e = Math.exp(-j / tau);
+			const click = j < 24 ? (r() * 2 - 1) * (1 - j / 24) * 0.8 : 0;
+			d[i] += amp * (click + e * (Math.sin(j * w1) + 0.6 * Math.sin(j * w2) * e + 0.35 * Math.sin(j * w3) * e));
+		}
+	}
+	return normalize(d, 0.1);
 }
 
 export function normalize(d: Float32Array, rms: number): Float32Array {
