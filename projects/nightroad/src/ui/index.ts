@@ -10,6 +10,7 @@ import { createHud } from './hud';
 import { Controls, DRIVE_CODES } from './input';
 import { createMenu } from './menu';
 import { createSplash } from './splash';
+import { S } from './strings';
 import { createTouch } from './touch';
 
 /** Touches qui ne valent pas « démarrer » (modificateurs, fonctions, navigation du navigateur). */
@@ -22,6 +23,12 @@ export const createUi: CreateUi = (root, hooks) => {
 	const el = document.createElement('div');
 	el.className = 'nr-root';
 	root.append(el);
+
+	// Bandeau « work in progress » : toujours visible (accueil, conduite, pause), jamais cliquable.
+	const wip = document.createElement('div');
+	wip.className = 'nr-wip';
+	wip.textContent = S.wip;
+	el.append(wip);
 
 	const params = new URLSearchParams(location.search);
 	const controls = new Controls();

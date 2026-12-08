@@ -928,3 +928,39 @@
 		opacity: 0.3;
 	}
 }
+
+/* ── Bandeau « work in progress » ───────────────────────────────────────── */
+
+/* Toujours visible, au-dessus de tout (accueil, HUD, pause), jamais cliquable. */
+.nr-root {
+	--wip-fs: clamp(15px, 2.4vmin + 6px, 38px);
+}
+.nr-wip {
+	position: absolute;
+	z-index: 10;
+	top: calc(var(--gut) * 0.6 + var(--safe-t));
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0.5em 0.9em 0.5em 1.2em; /* 0.3em de plus à gauche : compense l'espacement après la dernière lettre */
+	font: 800 var(--wip-fs) / 1 var(--mono);
+	letter-spacing: 0.3em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: var(--amber);
+	text-shadow: 0 0 14px rgba(255, 179, 92, 0.45), var(--shadow);
+	background: rgba(6, 9, 17, 0.62);
+	border: 0.2em solid transparent;
+	border-image: repeating-linear-gradient(-45deg, var(--amber) 0 0.45em, #140d05 0.45em 0.9em) 1;
+	pointer-events: none;
+	user-select: none;
+}
+
+/* Tactile : sous la barre de boutons du haut, et le HUD passe sous le bandeau. */
+.nr-touchmode .nr-wip {
+	--wip-fs: clamp(12px, 1.6vmin + 6px, 22px);
+	top: calc(var(--gut) * 0.6 + var(--safe-t) + 54px);
+}
+.nr-touchmode .nr-hud {
+	/* Bandeau = 2,4 em de haut (ligne + marges + bordures). Remplace aussi le décalage des écrans étroits. */
+	top: calc(var(--gut) * 0.6 + var(--safe-t) + 54px + var(--wip-fs) * 2.4 + 8px);
+}

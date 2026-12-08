@@ -3,6 +3,8 @@
 export const S = {
 	title: 'Night Road',
 	tagline: 'Une route de col, la nuit, les phares.',
+	/** Bandeau permanent en haut au centre : le jeu est en chantier. */
+	wip: 'Work in progress',
 	home: '← F12',
 	homeLabel: 'Retour à l’accueil F12',
 
