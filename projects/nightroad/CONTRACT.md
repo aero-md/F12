@@ -19,10 +19,9 @@ Conduite arcade et détendue, boîte automatique.
 
 **Choix de la voiture** (`src/core/cars.ts`, `settings.car`) : Honda Civic Type R EK9, BMW M3 E36 et
 Porsche 911 RWB (964). Ce sont des modèles de whega (Thingiverse, CC BY 4.0, crédit obligatoire)
-convertis en GLB. Pour l'instant, le choix est **purement cosmétique** : même physique pour toutes.
-**Plus tard** : le comportement dépendra de la transmission (Civic = FF, BMW = FR, Porsche = RR,
-champ `drivetrain`). Il faudra aussi des specs par voiture : aujourd'hui le HUD affiche « VTEC » et le
-son reste celui du 4 cylindres Honda pour les trois. La Civic low-poly codée reste le visuel de repli pendant le chargement ou en
+convertis en GLB. Chaque voiture a son comportement, qui dépend de sa transmission (Civic = FF,
+BMW = FR, Porsche = RR, champ `drivetrain`), et ses propres specs (`car.specs` change avec
+`setModel`, `vtecRpm` vaut null hors Civic). L'ABS est toujours actif. La Civic low-poly codée reste le visuel de repli pendant le chargement ou en
 cas d'échec. Servi sur f12.suns.red/nightroad/ (slug `nightroad`).
 
 ## Zones

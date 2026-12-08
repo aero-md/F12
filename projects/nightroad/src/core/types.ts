@@ -108,8 +108,8 @@ export interface CarInput {
 export interface CarSpecs {
 	idleRpm: number;
 	redlineRpm: number;
-	/** Bascule de came VTEC (l'audio change de timbre au-dessus). */
-	vtecRpm: number;
+	/** Bascule de came VTEC (l'audio change de timbre au-dessus) ; null pour un moteur sans VTEC. */
+	vtecRpm: number | null;
 	/** Rapports avant. */
 	gearCount: number;
 	/** Vitesse de pointe, m/s. */
@@ -169,13 +169,14 @@ export interface Car {
 	readonly object: Object3D;
 	readonly anchors: CarAnchors;
 	readonly state: Readonly<CarState>;
+	/** Specs de la voiture choisie : changent avec setModel. À relire à chaque frame, sans les garder en cache. */
 	readonly specs: Readonly<CarSpecs>;
-	/** Modèle affiché. Cosmétique pour l'instant : la physique et les specs ne changent pas. */
+	/** Voiture choisie : visuel, specs et comportement. */
 	readonly model: CarModelId;
 	/**
-	 * Change le modèle affiché (core/cars.ts). Chargement asynchrone : le visuel précédent (ou la
-	 * low-poly de repli) reste en place jusqu'à ce que le nouveau soit prêt. Appelé par main.ts au
-	 * démarrage et à chaque changement de settings.car.
+	 * Change de voiture (core/cars.ts). La physique et les specs basculent tout de suite. Le visuel
+	 * se charge en asynchrone : le précédent (ou la low-poly de repli) reste en place jusqu'à ce que
+	 * le nouveau soit prêt. Appelé par main.ts au démarrage et à chaque changement de settings.car.
 	 */
 	setModel(id: CarModelId): void;
 	/** dt ≤ 1/20 s (borné par main.ts) ; sous-pas internes si besoin. Gère aussi feux stop/recul. */

@@ -4,8 +4,16 @@ Un jeu de conduite contemplatif dans l'esprit de slowroads.io. Vue à la 3e pers
 une route de col infinie, sinueuse et étroite, générée procéduralement. Pas de score, pas de trafic :
 on roule, avec pour seule lumière les phares, la lune et les catadioptres.
 
-Trois voitures au choix dans les réglages : Honda Civic Type R EK9, BMW M3 E36 et Porsche 911 RWB
-(964). Le choix est cosmétique pour l'instant (voir « Plus tard »).
+Trois voitures au choix dans les réglages, chacune avec son comportement. Conduite arcade, ABS
+toujours actif, boîte auto. Un coup de frein en entrée de virage fait partir l'arrière :
+
+| Voiture | Transmission | Pointe | 0-100 | En drift |
+|---|---|---|---|---|
+| Honda Civic Type R (EK9) | traction (FF), VTEC, 5 rapports | ~237 km/h | 6,7 s | les gaz remettent droit |
+| BMW M3 (E36) | propulsion (FR), 6 rapports | ~256 km/h | 5,2 s | les gaz entretiennent le drift |
+| Porsche 911 RWB (964) | moteur arrière (RR), 5 rapports | ~286 km/h | 4,3 s | idem, plus d'inertie (pendule) |
+
+Frotter une glissière ou une paroi renvoie doucement la voiture vers la route.
 
 ## Dans F12
 
@@ -60,7 +68,7 @@ les modules.
 |---|---|
 | `src/core/` | contrat, réglages, catalogue des voitures (`cars.ts`), uniforms partagés, stubs |
 | `src/world/` | tracé en clothoïdes, terrain, décor instancié, catadioptres rétroréfléchissants, streaming |
-| `src/car/` | modèles (low-poly codée en repli, GLB), physique arcade, boîte auto 4 rapports, caméra |
+| `src/car/` | modèles (low-poly codée en repli, GLB), profils par voiture (`profiles.ts`), physique arcade, boîte auto, caméra |
 | `src/night/` | ciel, brouillard, phares, feux, bloom, préréglages de qualité |
 | `src/ui/` | entrées clavier, manette et tactile, HUD, accueil, menu pause, réglages, crédits |
 | `src/audio/` | moteur 4 cylindres synthétisé (AudioWorklet), pneus, vent, ambiance |
@@ -78,10 +86,7 @@ couleur pour Night Road. Le détail est dans `public/models/CREDITS.md` et dans 
 
 ## Plus tard
 
-- **Comportement par voiture** : la Civic en traction (FF), la BMW en propulsion (FR), la Porsche
-  en propulsion moteur arrière (RR). Le champ `drivetrain` de `src/core/cars.ts` est déjà là.
-- Specs par voiture : régime, rapports, son moteur. Le HUD affiche « VTEC » et le son reste celui du
-  B16 Honda pour les trois.
-- Gabarit de collision par voiture : il reste celui de la Civic. La BMW (4,43 m) peut entrer
-  d'une trentaine de centimètres dans un mur par l'arrière, la Porsche par son aileron.
+- **Son par moteur** : le timbre reste celui du 4 cylindres Honda pour les trois voitures (il suit
+  quand même la plage de régime de chacune). À faire : 6 en ligne pour la BMW, flat-6 turbo pour la
+  Porsche.
 - Le cul-de-sac au départ n'est qu'un décor : en reculant, on monte sur le talus.

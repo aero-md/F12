@@ -1,7 +1,7 @@
 // Catalogue des voitures jouables. Zone du chef : la zone voiture le lit pour charger les modèles,
 // le cockpit pour le choix dans les réglages et les crédits.
-// Choix COSMÉTIQUE pour l'instant : même physique pour toutes. Plus tard, chaque voiture aura son
-// comportement selon sa transmission (`drivetrain`).
+// Chaque voiture a son comportement selon sa transmission (`drivetrain`) ; ses specs et réglages de
+// physique vivent dans la zone voiture (src/car/).
 import type { CarModelId } from './types';
 
 export interface CarCredit {
