@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { carModel } from '../core/cars';
 import type { CarModelId, CarState, CreateCar } from '../core/types';
 import { LIGHTS, MODEL_PAINT, PAINT_COLOR } from './config';
-import { SPECS } from './drivetrain';
 import { CarPhysics, SUSPENSION } from './dynamics';
 import { buildCivic } from './model';
+import { CIVIC, profileOf } from './profiles';
 import { loadSkin } from './skins';
 
 const SAG = SUSPENSION.sag;
@@ -15,7 +15,7 @@ export const createCar: CreateCar = () => {
 	const model = buildCivic();
 	const object = model.root;
 	const mats = model.materials;
-	const phys = new CarPhysics();
+	const phys = new CarPhysics(CIVIC);
 
 	const state: CarState = {
 		position: object.position,
@@ -23,7 +23,7 @@ export const createCar: CreateCar = () => {
 		forward: new THREE.Vector3(0, 0, -1),
 		velocity: new THREE.Vector3(),
 		speed: 0,
-		rpm: SPECS.idleRpm,
+		rpm: CIVIC.power.idle,
 		gear: 1,
 		throttle: 0,
 		brake: 0,
@@ -93,6 +93,8 @@ export const createCar: CreateCar = () => {
 	function setModel(id: CarModelId) {
 		if (id === wanted) return;
 		wanted = id;
+		// La physique bascule tout de suite ; le visuel suit quand le modèle est chargé.
+		phys.setProfile(profileOf(id));
 		const ticket = ++request;
 		if (typeof document === 'undefined') return; // tests : pas de chargement
 		const url = new URL(carModel(id).file, document.baseURI).href;
@@ -118,9 +120,11 @@ export const createCar: CreateCar = () => {
 		object,
 		anchors: model.anchors,
 		state,
-		specs: SPECS,
+		get specs() {
+			return phys.profile.specs;
+		},
 		get model() {
-			return shown;
+			return wanted ?? shown;
 		},
 		setModel,
 		update(dt, input, world) {

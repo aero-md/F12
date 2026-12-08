@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { Controls } from '../../src/ui/input';
 import {
 	KEYBOARD_STEER,
 	approach,
+	approachSnap,
 	padToSteer,
 	shapeAxis,
 	shapeTrigger,
@@ -22,10 +24,10 @@ function timeTo(from: number, target: number, goal: number, speed: number, dt = 
 }
 
 describe('volant au clavier', () => {
-	test('rampe progressive, jamais instantanée', () => {
+	test('part dès la première frame, sans être instantané', () => {
 		const v = stepKeyboardSteer(0, 1, 1 / 60, 0);
-		expect(v).toBeGreaterThan(0);
-		expect(v).toBeLessThan(0.1);
+		expect(v).toBeGreaterThan(0.05);
+		expect(v).toBeLessThan(0.15);
 	});
 
 	test('atteint la butée et ne la dépasse pas', () => {
@@ -36,13 +38,40 @@ describe('volant au clavier', () => {
 		expect(v).toBe(-1);
 	});
 
-	test('plus doux à haute vitesse', () => {
+	// Ancien réglage : 0,36 s à l'arrêt, 1,2 s vite (le « délai puis virage brusque »). La douceur à
+	// haute vitesse vient maintenant surtout de la voiture (moins de lacet par unité de braquage).
+	test('rapide à toutes les vitesses, un peu plus doux vite', () => {
 		const slow = timeTo(0, 1, 1, 0);
 		const fast = timeTo(0, 1, 1, 40);
-		expect(fast).toBeGreaterThan(slow * 2);
-		expect(slow).toBeLessThan(0.5);
-		expect(fast).toBeLessThan(1.5);
+		expect(fast).toBeGreaterThan(slow);
+		expect(slow).toBeGreaterThan(0.12);
+		expect(fast).toBeLessThan(0.3);
 	});
+
+	for (const kmh of [50, 90]) {
+		test(`réponse indicielle à ${kmh} km/h : 10 % en < 50 ms, monotone, cible en 0,15-0,25 s`, () => {
+			const dt = 1 / 60;
+			const speed = kmh / 3.6;
+			let v = 0;
+			let prev = 0;
+			let t10 = -1;
+			let tFull = -1;
+			let max = 0;
+			for (let i = 1; i <= 60; i++) {
+				v = stepKeyboardSteer(v, 1, dt, speed);
+				expect(v).toBeGreaterThanOrEqual(prev);
+				prev = v;
+				max = Math.max(max, v);
+				if (t10 < 0 && v >= 0.1) t10 = i * dt;
+				if (tFull < 0 && v >= 1) tFull = i * dt;
+			}
+			expect(t10).toBeGreaterThan(0);
+			expect(t10).toBeLessThan(0.05);
+			expect(tFull).toBeGreaterThanOrEqual(0.15);
+			expect(tFull).toBeLessThanOrEqual(0.25);
+			expect(max).toBe(1);
+		});
+	}
 
 	test('revient au centre quand on lâche', () => {
 		expect(timeTo(1, 0, 0, 0)).toBeLessThan(0.35);
@@ -71,6 +100,31 @@ describe('volant au clavier', () => {
 		expect(speedBlend(0, KEYBOARD_STEER.speedRef)).toBe(0);
 		expect(speedBlend(-1000, KEYBOARD_STEER.speedRef)).toBe(1);
 		expect(speedBlend(10, 32)).toBeLessThan(speedBlend(20, 32));
+	});
+});
+
+describe('Controls : un seul étage de lissage', () => {
+	test('stick analogique : appliqué tel quel, sans la rampe clavier', () => {
+		const c = new Controls();
+		c.speed = 25;
+		c.padSteer = 0.7;
+		expect(c.read(1 / 60).steer).toBe(0.7);
+		c.padSteer = -0.3;
+		expect(c.read(1 / 60).steer).toBe(-0.3);
+	});
+
+	test('clavier : rampe dès la première frame', () => {
+		const c = new Controls();
+		c.speed = 14;
+		c.keys.add('ArrowRight');
+		const first = c.read(1 / 60).steer;
+		expect(first).toBeGreaterThan(0.05);
+		expect(first).toBeLessThan(0.15);
+		for (let i = 0; i < 15; i++) c.read(1 / 60);
+		expect(c.read(1 / 60).steer).toBe(1);
+		c.keys.clear();
+		for (let i = 0; i < 15; i++) c.read(1 / 60);
+		expect(c.read(1 / 60).steer).toBe(0);
 	});
 });
 
@@ -108,6 +162,20 @@ describe('pédales et axes', () => {
 		expect(padToSteer(500, 100, 100)).toBe(1);
 		expect(padToSteer(175, 100, 100)).toBeGreaterThan(0.3);
 		expect(padToSteer(150, 100, 0)).toBe(0);
+	});
+
+	test('approachSnap : glisse puis se pose exactement (échelle du compte-tours)', () => {
+		let v = 10000;
+		let frames = 0;
+		while (v !== 8000 && frames < 600) {
+			v = approachSnap(v, 8000, 9, 1 / 60, 2);
+			frames++;
+		}
+		expect(v).toBe(8000);
+		// Ni instantané, ni interminable : ~0,5 à 1 s.
+		expect(frames).toBeGreaterThan(20);
+		expect(frames).toBeLessThan(90);
+		expect(approachSnap(Number.NaN, 9000, 9, 1 / 60, 2)).toBe(9000);
 	});
 
 	test('approach converge', () => {

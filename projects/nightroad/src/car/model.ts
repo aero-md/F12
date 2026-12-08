@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarAnchors } from '../core/types';
 import { LIGHTS, PAINT_COLOR } from './config';
 import { cornerPath, makeDecal, smooth, type DecalSpec, type RayPath } from './decals';
-import { GEARBOX } from './drivetrain';
+import { CIVIC } from './profiles';
 import { WHEEL_X, WHEEL_Z } from './dynamics';
 import type { Skin } from './skins';
 
@@ -244,7 +244,7 @@ function buildBody(): THREE.BufferGeometry {
 /* ── Roues ─────────────────────────────────────────────────────────────────── */
 
 function buildWheelGeometries() {
-	const R = GEARBOX.wheelRadius;
+	const R = CIVIC.power.wheelRadius;
 	const RIM = 0.19;
 	const W = 0.098;
 	// Pneu : profil tourné autour de l'axe, puis couché sur X (flanc extérieur vers +X).
@@ -482,7 +482,7 @@ export function buildCivic(): CivicModel {
 	const wheelSides: THREE.Object3D[] = [];
 	for (let i = 0; i < 4; i++) {
 		const pivot = new THREE.Object3D();
-		pivot.position.set(WHEEL_X[i], GEARBOX.wheelRadius, WHEEL_Z[i]);
+		pivot.position.set(WHEEL_X[i], CIVIC.power.wheelRadius, WHEEL_Z[i]);
 		const spinner = new THREE.Object3D();
 		const side = new THREE.Object3D();
 		side.scale.x = WHEEL_X[i] < 0 ? -1 : 1;
@@ -498,7 +498,7 @@ export function buildCivic(): CivicModel {
 		spinner.add(side);
 		pivot.add(spinner);
 		root.add(pivot);
-		wheels.push({ pivot, spinner, restY: GEARBOX.wheelRadius });
+		wheels.push({ pivot, spinner, restY: CIVIC.power.wheelRadius });
 		wheelSides.push(side);
 	}
 
@@ -561,8 +561,8 @@ export function buildCivic(): CivicModel {
 				w.pivot.position.set(h.x, h.y, h.z);
 				w.restY = h.y;
 			} else {
-				w.pivot.position.set(WHEEL_X[i], GEARBOX.wheelRadius, WHEEL_Z[i]);
-				w.restY = GEARBOX.wheelRadius;
+				w.pivot.position.set(WHEEL_X[i], CIVIC.power.wheelRadius, WHEEL_Z[i]);
+				w.restY = CIVIC.power.wheelRadius;
 			}
 		}
 		for (const k of Object.keys(anchors) as (keyof CarAnchors)[]) anchors[k].position.copy(next?.anchors[k] ?? lowAnchors[k]);

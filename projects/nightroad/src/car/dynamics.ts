@@ -1,35 +1,24 @@
-// Physique arcade de la Civic, sans bibliothèque :
-// - plan : modèle « bicyclette » à lacet piloté (le lacet suit le braquage dans la limite d'adhérence,
-//   d'où un sous-virage doux), adhérence latérale de Coulomb, frein à main qui fait glisser l'arrière ;
+// Physique arcade des voitures, sans bibliothèque, paramétrée par profil (profiles.ts) :
+// - plan : le lacet suit le braquage (appliqué tel quel : l'Input le lisse, courbe progressive sans
+//   coude, réponse critique sans dépassement), avec une accroche latérale généreuse (la vitesse pivote
+//   vers le cap) : on s'inscrit dans une épingle sans lutter. Par-dessus, une couche de glisse : l'adhérence
+//   arrière varie avec le freinage en entrée de virage, les gaz et la transmission (FF remise droite
+//   par les gaz, FR/RR entretenues par les gaz, RR plus pendulaire), aide anti-tête-à-queue ;
+// - longitudinal : moteur et boîte auto, traction selon les roues motrices et le transfert de charge,
+//   ABS (jamais de blocage, ≈ 1 g sur l'asphalte) ;
 // - vertical : quatre ressorts amortis sous les roues (pilonnement, tangage, roulis), posés sur
 //   `world.groundAt`, avec décollages et réceptions ;
-// - murs : `world.project` donne les obstacles durs, on glisse le long.
+// - murs : `world.project` donne les obstacles durs, gabarit propre à la voiture ; rebond doux vers la
+//   route, cap réaligné sur le mur, frottement faible, jamais d'arrêt net ni de toupie (`WALL`).
 // Zéro allocation par frame : tout l'état est en champs numériques.
 import { Vector3 } from 'three';
 import type { CarInput, Ground, RoadProjection, Surface, World } from '../core/types';
 import { newGround, newRoadProjection } from '../core/util';
 import { Engine, GEARBOX, Transmission, engineBrakeAt, overallRatio, wheelRpm } from './drivetrain';
+import { CIVIC, type CarProfile } from './profiles';
 
 const G = 9.81;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-
-export const CHASSIS = Object.freeze({
-	mass: 1100,
-	wheelbase: 2.62,
-	/** Demi-voie, centre des roues. */
-	halfTrack: 0.735,
-	/** Gabarit contre les murs : demi-largeur, porte-à-faux depuis l'origine. */
-	halfWidth: 0.85,
-	front: 2.16,
-	rear: 2.01,
-	frontWeight: 0.61,
-	cgHeight: 0.5,
-	/** Cx·S effectif, m² (un peu forcé pour plafonner vers 200 km/h). */
-	dragArea: 0.95,
-	/** Moments d'inertie tangage / roulis, kg·m². */
-	pitchInertia: 1750,
-	rollInertia: 450,
-});
 
 export const SUSPENSION = Object.freeze({
 	/** Compression statique, m. */
@@ -41,59 +30,127 @@ export const SUSPENSION = Object.freeze({
 	/** Enfoncement maximal au-delà du statique : on ne traverse jamais le sol. */
 	hard: 0.15,
 	/** Gains visuels du tangage (freinage, accélération) et du roulis (virage). */
-	pitchGain: 1.6,
-	rollGain: 0.6,
+	pitchGain: 0.8,
+	rollGain: 0.2,
 });
 
 export const STEERING = Object.freeze({
 	/** Braquage maximal des roues à l'arrêt, rad. */
-	lock: 0.58,
-	/** Accélération latérale (×g) visée à pleine butée : un peu au-delà de l'adhérence. */
-	target: 1.15,
-	/** Filtre du braquage, 1/s. */
-	rate: 10,
+	lock: 0.6,
+	/** Angle visuel des roues : accélération latérale (×g) de référence et braquage minimal gardé. */
+	target: 2.4,
+	floor: 0.05,
+	/**
+	 * Lacet à pleine butée, en accélération latérale (×g × adhérence) : `turnLow` jusqu'à `turnSpeed[0]`,
+	 * `turnHigh` au-delà de `turnSpeed[1]` (m/s). Le lacet visé est proportionnel au braquage sur toute
+	 * la course (pas de coude où il sature d'un coup).
+	 */
+	turnLow: 1.5,
+	turnHigh: 1.38,
+	turnSpeed: [12, 26] as const,
+	/**
+	 * Courbe du volant : lacet ∝ s·(1 + p·(1 − |s|)). Pente 1 + p au centre, 1 − p en butée : progressive,
+	 * sans coude ni seuil (l'ancien modèle saturait d'un coup vers la mi-course).
+	 */
+	progressive: 0.6,
+	/** Réponse du lacet au volant : pulsation (rad/s), amortissement critique (pas de dépassement). */
+	yawW: 26,
+	/** Accroche latérale (×g × adhérence) : la vitesse qui pivote vers le cap. Au-dessus de `turn*`. */
+	latGrip: 1.6,
+});
+const TAN_LOCK = Math.tan(STEERING.lock);
+
+/** Accélération latérale (×g × adhérence) que donne la pleine butée à la vitesse |u|. */
+export function turnAuthority(speed: number): number {
+	const [a, b] = STEERING.turnSpeed;
+	const t = clamp((Math.abs(speed) - a) / (b - a), 0, 1);
+	return STEERING.turnLow + (STEERING.turnHigh - STEERING.turnLow) * t * t * (3 - 2 * t);
+}
+
+/** Part du lacet maximal donnée par le braquage s (-1..1) : monotone, sans coude. */
+export function steerCurve(s: number): number {
+	const a = Math.abs(s);
+	return s * (1 + STEERING.progressive * (1 - a));
+}
+
+/** Lacet (rad/s) à pleine butée à la vitesse |u| : cinématique à basse vitesse, accroche au-delà. */
+export function maxYawRate(speed: number, grip: number, wheelbase = CIVIC.chassis.wheelbase): number {
+	const u = Math.abs(speed);
+	return Math.min((u * TAN_LOCK) / wheelbase, (turnAuthority(u) * grip * G) / Math.max(u, 0.5));
+}
+
+/** Rebond doux sur les glissières, parois et lisières (`hitWall`). */
+export const WALL = Object.freeze({
+	/** Part de la vitesse vers le mur rendue vers la route, et bornes de ce rebond (m/s). */
+	restitution: 0.35,
+	bounceMin: 0.6,
+	bounceMax: 2.5,
+	/** Frottement de l'impact le long du mur (× vitesse d'impact) et frottement continu (m/s²). */
+	friction: 0.15,
+	scrape: 1,
+	/** Choc de face : part de la vitesse d'impact déviée le long du mur (pas d'arrêt net). */
+	deflect: 0.4,
+	/** Cap après le choc : angle de sortie vers la route (rad), celui du rebond, borné. */
+	exitMin: 0.015,
+	exitMax: 0.07,
+	/** Réalignement : rotation totale maximale (rad, garde-fou ; la cible est le parallèle), vitesse (1/s) et plafond (rad/s). */
+	alignMax: 1.7,
+	alignRate: 8,
+	alignSpeed: 2.5,
 });
 
 /** Adhérence relative selon le revêtement. */
 export const GRIP: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 1, gravel: 0.66, grass: 0.5 });
-const ROLLING: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 0.014, gravel: 0.045, grass: 0.075 });
+const ROLLING_OFF: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 0, gravel: 0.035, grass: 0.065 });
 
-const BRAKE_DECEL = 9.2;
+/** Personnalité de glisse par transmission. */
+interface DriftTuning {
+	/** Lacet du 2e ordre : pulsation (rad/s) et amortissement. Bas = pendule. */
+	yawW: number;
+	yawZ: number;
+	/** Vitesses de décrochage et de reprise de l'arrière, 1/s. */
+	onset: number;
+	recover: number;
+	/** Survirage de puissance (FR/RR) une fois en glisse, par unité d'accélérateur. */
+	power: number;
+	/** Rotation supplémentaire par unité de décrochage arrière, rad/s. */
+	over: number;
+}
+const DRIFT: Readonly<Record<CarProfile['handling']['drive'], DriftTuning>> = Object.freeze({
+	FF: { yawW: 15, yawZ: 0.95, onset: 7, recover: 3.5, power: 0, over: 1.5 },
+	FR: { yawW: 12, yawZ: 0.8, onset: 7, recover: 2.6, power: 0.45, over: 1.75 },
+	RR: { yawW: 7, yawZ: 0.55, onset: 3.2, recover: 1.0, power: 0.5, over: 2.1 },
+});
+/** Décrochage arrière au freinage en entrée de virage (frein × braquage). */
+const TRAIL_BRAKE = 0.5;
+/** Civic : les gaz remettent droite (accroche et reprise renforcées). */
+const FF_PULL = 2.5;
+/** Civic : force du redressement par les gaz (rad/s par rad de dérive). */
+const FF_STRAIGHTEN = 3;
+/** Civic : lever le pied en virage fait encore pivoter. */
+const LIFT_OFF = 0.18;
+
+const BRAKE_DECEL = 10;
 const HANDBRAKE_DECEL = 3.2;
-const HANDBRAKE_KICK = 0.7;
-const HANDBRAKE_GRIP = 0.4;
-/** Angle de dérive au-delà duquel on ramène la caisse : jamais de tête-à-queue. */
-const BETA_MAX = 0.38;
-const MAX_STEP = 1 / 100;
+const MAX_STEP = 1 / 120;
 /** Un mur à moins de cette distance du bord de chaussée (m) porte le bas-côté. */
 const SUPPORT_REACH = 2.2;
 /** Demi-largeur et demi-longueur de l'empreinte du pneu sondée sous chaque roue, m. */
 const FOOT_W = 0.09;
 const FOOT_L = 0.12;
 const RHO = 1.225;
-
-// Roues : 0 AVG, 1 AVD, 2 ARG, 3 ARD (x droite, z arrière).
-const HT = CHASSIS.halfTrack;
-const HL = CHASSIS.wheelbase / 2;
-export const WHEEL_X = [-HT, HT, -HT, HT] as const;
-export const WHEEL_Z = [-HL, -HL, HL, HL] as const;
-const CORNER_X = [-CHASSIS.halfWidth, CHASSIS.halfWidth, -CHASSIS.halfWidth, CHASSIS.halfWidth] as const;
-const CORNER_Z = [-CHASSIS.front, -CHASSIS.front, CHASSIS.rear, CHASSIS.rear] as const;
-
-const M = CHASSIS.mass;
-const L = CHASSIS.wheelbase;
-const K = (M * G) / (4 * SUSPENSION.sag);
-const D = SUSPENSION.damping * 2 * Math.sqrt((K * M) / 4);
-const KB = K * SUSPENSION.bumpStiffness;
 const SAG = SUSPENSION.sag;
 const BUMP = SAG + SUSPENSION.bump;
 const HARD = SAG + SUSPENSION.hard;
-const R = GEARBOX.wheelRadius;
 
-/** Braquage maximal (rad) à la vitesse |u| : pleine butée ≈ un peu plus que l'adhérence. */
-export function steerLimit(speed: number): number {
+// Roues de la low-poly (Civic) : 0 AVG, 1 AVD, 2 ARG, 3 ARD (x droite, z arrière).
+export const WHEEL_X = [-CIVIC.chassis.halfTrack, CIVIC.chassis.halfTrack, -CIVIC.chassis.halfTrack, CIVIC.chassis.halfTrack] as const;
+export const WHEEL_Z = [-CIVIC.chassis.wheelbase / 2, -CIVIC.chassis.wheelbase / 2, CIVIC.chassis.wheelbase / 2, CIVIC.chassis.wheelbase / 2] as const;
+
+/** Braquage maximal (rad) à la vitesse |u| : baisse peu avec la vitesse. */
+export function steerLimit(speed: number, wheelbase = CIVIC.chassis.wheelbase): number {
 	const u2 = Math.max(speed * speed, 1);
-	return clamp(Math.atan((L * STEERING.target * G) / u2), 0.006, STEERING.lock);
+	return clamp(Math.atan((wheelbase * STEERING.target * G) / u2) + STEERING.floor, 0, STEERING.lock);
 }
 
 export class CarPhysics {
@@ -108,8 +165,14 @@ export class CarPhysics {
 	vx = 0;
 	vy = 0;
 	vz = 0;
-	/** Vitesse de lacet vers la droite, rad/s (= -dyaw/dt). */
+	/** Vitesse de lacet vers la droite, rad/s (= -dyaw/dt) : part du volant + part de la glisse. */
 	turn = 0;
+	turnSteer = 0;
+	turnSteerRate = 0;
+	turnSlide = 0;
+	turnRate = 0;
+	/** Rotation de cap restant à appliquer après un choc contre un mur (rad, sens de `yaw`). */
+	wallTurn = 0;
 	pitchRate = 0;
 	rollRate = 0;
 	/** Braquage normalisé filtré, -1..1. */
@@ -121,12 +184,14 @@ export class CarPhysics {
 	/** Accélérations lissées (longitudinale, latérale), m/s². */
 	accel = 0;
 	latAccel = 0;
+	/** Adhérence arrière relative (1 = accroche, moins = l'arrière glisse). */
+	rearGrip = 1;
 	/** Pédales appliquées (en marche arrière, le frein accélère). */
 	throttle = 0;
 	brake = 0;
 	handbrake = false;
 	slip = 0;
-	/** Patinage des roues avant 0..1. */
+	/** Patinage des roues motrices 0..1. */
 	spin = 0;
 	airborne = false;
 	impact = 0;
@@ -134,20 +199,70 @@ export class CarPhysics {
 	readonly compression: number[] = [SAG, SAG, SAG, SAG];
 	readonly contact: boolean[] = [true, true, true, true];
 	readonly ground: number[] = [0, 0, 0, 0];
-	readonly trans = new Transmission();
-	readonly engine = new Engine();
+	readonly trans: Transmission;
+	readonly engine: Engine;
 	readonly road: RoadProjection = newRoadProjection();
 	hasRoad = false;
+
+	/** Profil courant et grandeurs dérivées. */
+	profile: CarProfile = CIVIC;
+	private readonly wx = new Float64Array(4);
+	private readonly wz = new Float64Array(4);
+	private readonly cx = new Float64Array(4);
+	private readonly cz = new Float64Array(4);
+	private k = 0;
+	private d = 0;
+	private kb = 0;
+	private pitchI = 0;
+	private rollI = 0;
+	private tune: DriftTuning = DRIFT.FF;
 
 	private readonly g: Ground = newGround();
 	private readonly probe = new Vector3();
 	private fresh = true;
 	private airTime = 0;
+	/** Durée du freinage en braquant en cours (le décrochage au freinage est transitoire). */
+	private trailTime = 0;
 	private stepSlip = 0;
 	/** Repère de chaussée de la dernière projection (voir `supportFloor`). */
 	private readonly sup = new Float64Array(10);
 	private supL = false;
 	private supR = false;
+
+	constructor(profile: CarProfile = CIVIC) {
+		this.trans = new Transmission(profile.power);
+		this.engine = new Engine(profile.power);
+		this.setProfile(profile);
+	}
+
+	/** Change de voiture à chaud : position, vitesse et cap gardés, rapport ramené dans les bornes. */
+	setProfile(p: CarProfile) {
+		this.profile = p;
+		const c = p.chassis;
+		const ht = c.halfTrack;
+		const hl = c.wheelbase / 2;
+		this.wx.set([-ht, ht, -ht, ht]);
+		this.wz.set([-hl, -hl, hl, hl]);
+		this.cx.set([-c.halfWidth, c.halfWidth, -c.halfWidth, c.halfWidth]);
+		this.cz.set([-c.front, -c.front, c.rear, c.rear]);
+		this.k = (c.mass * G) / (4 * SAG);
+		this.d = SUSPENSION.damping * 2 * Math.sqrt((this.k * c.mass) / 4);
+		this.kb = this.k * SUSPENSION.bumpStiffness;
+		const len = c.front + c.rear;
+		this.pitchI = (c.mass * (len * len + 1.3 * 1.3)) / 12;
+		this.rollI = (c.mass * (4 * c.halfWidth * c.halfWidth + 1.3 * 1.3)) / 12;
+		this.tune = DRIFT[p.handling.drive];
+		this.trans.setPowertrain(p.power);
+		this.engine.setPowertrain(p.power);
+	}
+
+	/** Position d'une roue du profil courant (repère voiture). */
+	wheelX(i: number) {
+		return this.wx[i];
+	}
+	wheelZ(i: number) {
+		return this.wz[i];
+	}
 
 	reset(position: Vector3, heading: Vector3) {
 		this.px = position.x;
@@ -157,9 +272,12 @@ export class CarPhysics {
 		this.pitch = Math.asin(clamp(heading.y, -0.5, 0.5));
 		this.roll = 0;
 		this.vx = this.vy = this.vz = 0;
-		this.turn = this.pitchRate = this.rollRate = 0;
+		this.turn = this.turnRate = this.turnSteer = this.turnSteerRate = this.turnSlide = this.pitchRate = this.rollRate = 0;
+		this.wallTurn = 0;
 		this.steer = this.steerAngle = 0;
 		this.speed = this.lateral = this.accel = this.latAccel = 0;
+		this.rearGrip = 1;
+		this.trailTime = 0;
 		this.throttle = this.brake = 0;
 		this.slip = this.spin = this.impact = 0;
 		this.airborne = false;
@@ -187,7 +305,8 @@ export class CarPhysics {
 		this.throttle = rev ? brkIn : thrIn;
 		this.brake = rev ? thrIn : brkIn;
 		this.handbrake = !!input.handbrake;
-		this.steer += (clamp(input.steer || 0, -1, 1) - this.steer) * (1 - Math.exp(-STEERING.rate * dt));
+		// Braquage appliqué tel quel : l'Input le lisse déjà (rampe clavier), la voiture n'ajoute pas de retard.
+		this.steer = clamp(input.steer || 0, -1, 1);
 
 		const n = Math.min(8, Math.ceil(dt / MAX_STEP - 1e-6));
 		const h = dt / n;
@@ -202,7 +321,7 @@ export class CarPhysics {
 		this.airTime = grounded ? 0 : this.airTime + dt;
 		this.airborne = this.airTime > 0.08;
 		this.slip += (slip - this.slip) * (1 - Math.exp(-(slip > this.slip ? 14 : 6) * dt));
-		if (!Number.isFinite(this.px + this.py + this.pz + this.vx + this.vy + this.vz + this.yaw)) this.recover();
+		if (!Number.isFinite(this.px + this.py + this.pz + this.vx + this.vy + this.vz + this.yaw + this.turn)) this.recover();
 	}
 
 	/** Pose la caisse à plat sur le sol sous les quatre roues (après un reset). */
@@ -210,8 +329,8 @@ export class CarPhysics {
 		const sy = Math.sin(this.yaw);
 		const cy = Math.cos(this.yaw);
 		for (let i = 0; i < 4; i++) {
-			const lx = WHEEL_X[i];
-			const lz = WHEEL_Z[i];
+			const lx = this.wx[i];
+			const lz = this.wz[i];
 			world.groundAt(this.px + cy * lx + sy * lz, this.pz - sy * lx + cy * lz, this.g);
 			this.ground[i] = Number.isFinite(this.g.height) ? this.g.height : Number.isFinite(this.py) ? this.py : 0;
 			this.compression[i] = SAG;
@@ -219,9 +338,10 @@ export class CarPhysics {
 			if (i === 0) this.surface = this.g.surface;
 		}
 		const gr = this.ground;
+		const c = this.profile.chassis;
 		this.py = (gr[0] + gr[1] + gr[2] + gr[3]) / 4;
-		this.pitch = Math.atan2((gr[0] + gr[1] - gr[2] - gr[3]) / 2, L);
-		this.roll = Math.atan2((gr[1] + gr[3] - gr[0] - gr[2]) / 2, 2 * HT);
+		this.pitch = Math.atan2((gr[0] + gr[1] - gr[2] - gr[3]) / 2, c.wheelbase);
+		this.roll = Math.atan2((gr[1] + gr[3] - gr[0] - gr[2]) / 2, 2 * c.halfTrack);
 		this.vy = this.pitchRate = this.rollRate = 0;
 		this.fresh = false;
 	}
@@ -229,7 +349,9 @@ export class CarPhysics {
 	private recover() {
 		this.probe.set(Number.isFinite(this.px) ? this.px : 0, 0, Number.isFinite(this.pz) ? this.pz : 0);
 		this.vx = this.vy = this.vz = 0;
-		this.turn = this.pitchRate = this.rollRate = this.pitch = this.roll = 0;
+		this.turn = this.turnRate = this.turnSteer = this.turnSteerRate = this.turnSlide = this.pitchRate = this.rollRate = this.pitch = this.roll = 0;
+		this.wallTurn = 0;
+		this.rearGrip = 1;
 		if (!Number.isFinite(this.yaw)) this.yaw = 0;
 		this.px = this.probe.x;
 		this.pz = this.probe.z;
@@ -237,6 +359,13 @@ export class CarPhysics {
 	}
 
 	private step(h: number, world: World) {
+		const p = this.profile;
+		const c = p.chassis;
+		const pw = p.power;
+		const hd = p.handling;
+		const tune = this.tune;
+		const M = c.mass;
+		const L = c.wheelbase;
 		const sy = Math.sin(this.yaw);
 		const cy = Math.cos(this.yaw);
 		const fx = -sy;
@@ -262,8 +391,8 @@ export class CarPhysics {
 		// sol incohérent) ; un sol indéfini garde la hauteur précédente.
 		const gCap = (this.ground[0] + this.ground[1] + this.ground[2] + this.ground[3]) / 4 + 0.5;
 		for (let i = 0; i < 4; i++) {
-			const lx = WHEEL_X[i];
-			const lz = WHEEL_Z[i];
+			const lx = this.wx[i];
+			const lz = this.wz[i];
 			const wx = this.px + rx * lx - fx * lz;
 			const wz = this.pz + rz * lx - fz * lz;
 			let gh = this.footprint(world, wx, wz, rx, rz, fx, fz);
@@ -280,15 +409,15 @@ export class CarPhysics {
 				muF += mu * 0.5;
 				if (frontSurface === null || mu < GRIP[frontSurface]) frontSurface = surf;
 			} else muR += mu * 0.5;
-			crr += ROLLING[surf] * 0.25;
+			crr += (c.rolling + ROLLING_OFF[surf]) * 0.25;
 
 			const yc = this.py - lz * sp + lx * sr;
 			const vc = this.vy - lz * cp * this.pitchRate + lx * cr * this.rollRate;
-			const c = gh - yc + SAG;
-			this.compression[i] = c;
-			if (c > 0) {
-				let f = K * c + D * (gv - vc);
-				if (c > BUMP) f += KB * (c - BUMP);
+			const comp = gh - yc + SAG;
+			this.compression[i] = comp;
+			if (comp > 0) {
+				let f = this.k * comp + this.d * (gv - vc);
+				if (comp > BUMP) f += this.kb * (comp - BUMP);
 				if (f < 0) f = 0;
 				this.contact[i] = true;
 				if (i < 2) nF++;
@@ -303,28 +432,34 @@ export class CarPhysics {
 		const rc = nR / 2;
 		const ac = (nF + nR) / 4;
 		const gr = this.ground;
+		muF *= hd.grip;
+		muR *= hd.grip;
 
-		/* ── Longitudinal : moteur, freins, résistances ── */
+		/* ── Longitudinal : moteur, traction, freins ABS, résistances ── */
 		let u = this.vx * fx + this.vz * fz;
 		let v = this.vx * rx + this.vz * rz;
 		const u0 = u;
 		const gear = this.trans.gear;
 		const dir = gear === -1 ? -1 : 1;
-		const ratio = overallRatio(gear);
+		const ratio = overallRatio(pw, gear);
 		const slopeF = (gr[0] + gr[1] - gr[2] - gr[3]) / 2 / L;
-		const slopeR = (gr[1] + gr[3] - gr[0] - gr[2]) / 2 / (2 * HT);
+		const slopeR = (gr[1] + gr[3] - gr[0] - gr[2]) / 2 / (2 * c.halfTrack);
 
 		let thr = this.throttle;
 		if (gear === -1 && -u > GEARBOX.reverseTop) thr *= clamp(1 - (-u - GEARBOX.reverseTop), 0, 1);
-		// Patinage, ou roues avant en l'air : le moteur s'emballe un peu (ça s'entend).
-		const wheel = wheelRpm(u, gear) * (1 + 0.6 * this.spin + (nF === 0 ? 0.3 * thr : 0));
+		if (u > pw.governor) thr *= clamp(1 - (u - pw.governor) / 1.5, 0, 1);
+		const driveFront = hd.drive === 'FF';
+		const drivenContact = driveFront ? nF : nR;
+		// Patinage, ou roues motrices en l'air : le moteur s'emballe un peu (ça s'entend).
+		const wheel = wheelRpm(pw, u, gear) * (1 + 0.6 * this.spin + (drivenContact === 0 ? 0.3 * thr : 0));
 		const rpm = this.engine.update(h, wheel, thr, this.trans.shifting);
 		let torque = this.engine.torque(thr, wheel);
 		if (this.trans.shifting) torque *= GEARBOX.shiftTorque;
-		let drive = (torque * ratio * GEARBOX.efficiency) / R;
-		// Traction avant : la charge sur l'avant baisse quand on accélère.
-		const frontLoad = M * G * CHASSIS.frontWeight - (M * this.accel * CHASSIS.cgHeight) / L;
-		const traction = Math.max(0, muF * frontLoad * fc * 1.1);
+		let drive = (torque * ratio * pw.efficiency) / pw.wheelRadius;
+		// Traction : charge sur l'essieu moteur, avec le transfert de charge (l'accélération déleste l'avant).
+		const transfer = (M * this.accel * c.cgHeight) / L;
+		const load = driveFront ? M * G * c.frontWeight - transfer : M * G * (1 - c.frontWeight) + transfer;
+		const traction = Math.max(0, (driveFront ? muF : muR * hd.rearGrip) * load * (driveFront ? fc : rc) * 0.95);
 		let spin = 0;
 		if (drive > traction) {
 			spin = (drive - traction) / Math.max(traction, 800);
@@ -333,75 +468,141 @@ export class CarPhysics {
 		this.spin = spin > 1 ? 1 : spin;
 		drive *= dir;
 
+		// ABS : jamais de blocage, décélération plafonnée par l'adhérence (≈ 1 g sur l'asphalte).
 		const muAvg = muF * 0.6 + muR * 0.4;
-		const brakeF = this.brake * M * BRAKE_DECEL * Math.min(1, muAvg) * ac;
+		const brakeDemand = this.brake * BRAKE_DECEL;
+		const brakeF = M * Math.min(brakeDemand, muAvg * G) * ac;
 		const hbF = this.handbrake ? M * HANDBRAKE_DECEL * muR * rc : 0;
 		const rollF = crr * M * G * ac;
-		const engineBrake = u * dir > 0.5 ? ((engineBrakeAt(rpm) * (1 - thr) * ratio * GEARBOX.efficiency) / R) * fc : 0;
+		const engineBrake = u * dir > 0.5 ? ((engineBrakeAt(pw, rpm) * (1 - thr) * ratio * pw.efficiency) / pw.wheelRadius) * (driveFront ? fc : rc) : 0;
 		const hold = this.throttle < 0.02 && Math.abs(u) < 0.8 ? M * 3 * ac : 0;
-		const drag = 0.5 * RHO * CHASSIS.dragArea * u * Math.abs(u);
+		const drag = 0.5 * RHO * c.dragArea * u * Math.abs(u);
 		const grav = ((-M * G * slopeF) / Math.sqrt(1 + slopeF * slopeF)) * ac;
 
 		u += ((drive + grav - drag) / M) * h;
 		const resist = ((brakeF + hbF + rollF + engineBrake + hold) / M) * h;
 		if (Math.abs(u) <= resist) u = 0;
 		else u -= Math.sign(u) * resist;
-		// Blocage : demande de freinage au-delà de l'adhérence (gravier, herbe).
-		const lock = Math.abs(u) > 2 ? clamp((this.brake * BRAKE_DECEL - muAvg * G) / 4, 0, 1) : 0;
+		const absCut = Math.abs(u) > 2 && brakeDemand > muAvg * G ? 0.25 : 0;
 
-		/* ── Lacet : suit le braquage dans la limite d'adhérence ── */
+		/* ── Lacet : suit le braquage, accroche généreuse ── */
 		const absU = Math.abs(u);
-		const delta = this.steer * steerLimit(absU);
-		this.steerAngle = delta;
-		const rKin = (u * Math.tan(delta)) / L;
+		const steerAbs = Math.abs(this.steer);
+		this.steerAngle = this.steer * steerLimit(absU, L);
 		const muC = muF * 0.55 + muR * 0.45;
-		const rLim = (muC * G * 0.95) / Math.max(absU, 0.5);
-		let rTarget = clamp(rKin, -rLim, rLim);
-		const under = Math.abs(rKin) > rLim ? 1 - rLim / Math.abs(rKin) : 0;
-		let latGrip = muC * G * ac;
+		// Lacet visé : courbe progressive du braquage, bornée par l'accroche à pleine butée.
+		const rSteer = steerCurve(this.steer) * maxYawRate(absU, muC, L) * (u < 0 ? -1 : 1);
 		const beta = u > 3 ? Math.atan2(v, u) : 0;
-		if (this.handbrake && absU > 3 && rc > 0) {
-			const side = Math.abs(this.steer) > 0.05 ? Math.sign(this.steer) : Math.sign(this.turn);
-			rTarget += side * HANDBRAKE_KICK * Math.min(1, absU / 12) * Math.max(0, 1 - Math.abs(beta) / BETA_MAX);
-			latGrip *= HANDBRAKE_GRIP;
+		// Après un choc contre un mur, la vitesse appartient au mur le temps que le cap se réaligne :
+		// la dérive qu'il a créée n'est pas une glisse (ni survirage, ni aide, ni accroche qui ramène
+		// la vitesse vers le mur).
+		const wallW = clamp(Math.abs(this.wallTurn) / 0.1, 0, 1);
+		const sliding = Math.abs(beta) * (1 - wallW);
+
+		// Adhérence arrière visée : freinage en entrée de virage, gaz selon la transmission, frein à main.
+		let gTarget = 1;
+		let recover = tune.recover;
+		let latBoost = 1;
+		// Freinage en virage : l'effet est un coup (≈ 0,4 s plein, éteint à 1,4 s), pas un état.
+		this.trailTime = this.brake > 0.1 && steerAbs > 0.3 ? this.trailTime + h : Math.max(0, this.trailTime - 2 * h);
+		if (u > 6 && rc > 0) {
+			const brakeTurn = this.brake * steerAbs * clamp(1.4 - this.trailTime, 0, 1);
+			gTarget -= TRAIL_BRAKE * brakeTurn;
+			if (hd.drive === 'FF') {
+				if (thr > 0.1) {
+					// Le train avant tire : l'arrière reprend vite, la vitesse s'aligne sur le cap.
+					recover *= 1 + FF_PULL * thr;
+					latBoost = 1 + 0.6 * thr * (1 - this.rearGrip);
+				} else {
+					// Pied levé : une glisse déjà amorcée s'entretient (progressif, sans seuil brutal).
+					gTarget -= 2 * LIFT_OFF * clamp((sliding - 0.03) / 0.05, 0, 1) * Math.max(steerAbs, 0.5);
+				}
+			} else if (sliding > 0.08 && thr > 0.4) {
+				// Survirage de puissance : les gaz (plus qu'à mi-course) entretiennent la glisse.
+				gTarget -= tune.power * clamp((thr - 0.4) / 0.5, 0, 1) * clamp(sliding / 0.2, 0.4, 1);
+			}
 		}
-		if (beta > BETA_MAX || beta < -BETA_MAX) {
-			rTarget += 6 * (beta - clamp(beta, -BETA_MAX, BETA_MAX));
-			latGrip *= 1.8;
+		if (this.handbrake && absU > 3 && rc > 0) gTarget = Math.min(gTarget, 0.25);
+		gTarget = clamp(gTarget, 0.15, 1);
+		this.rearGrip += (gTarget - this.rearGrip) * (1 - Math.exp(-(gTarget < this.rearGrip ? tune.onset : recover) * h));
+		const loose = 1 - this.rearGrip;
+
+		// L'arrière qui glisse fait pivoter le nez vers l'intérieur : du côté où la dérive grandit une
+		// fois en glisse (le contre-braquage s'y oppose), du côté du braquage à l'amorce.
+		const side = sliding > 0.06 ? -Math.sign(beta) : steerAbs > 0.05 ? Math.sign(this.steer) * Math.sign(u) : Math.sign(this.turn);
+		// Lacet en deux parts. Celle du volant est vive pour toutes les voitures ; celle de la glisse
+		// a la dynamique de la transmission (pendule pour la Porsche).
+		let rDrive = rSteer;
+		// Civic : sous les gaz, le train avant tire et ramène le cap vers la trajectoire.
+		if (hd.drive === 'FF' && thr > 0.1 && sliding > 0.03) rDrive += FF_STRAIGHTEN * thr * beta;
+		// Aide : au-delà de la dérive maximale, on ramène le cap vers la trajectoire (jamais de tête-à-queue).
+		const bMax = hd.slideLimit;
+		if (beta > bMax || beta < -bMax) rDrive += 12 * (beta - clamp(beta, -bMax, bMax)) * (1 - wallW);
+		const rSlide = side * tune.over * loose * clamp(absU / 15, 0, 1.2);
+		if (fc > 0) {
+			const ws = STEERING.yawW * (0.5 + 0.5 * fc);
+			this.turnSteerRate += (ws * ws * (rDrive - this.turnSteer) - 2 * ws * this.turnSteerRate) * h;
+			this.turnSteer += this.turnSteerRate * h;
+			const w = tune.yawW;
+			this.turnRate += (w * w * (rSlide - this.turnSlide) - 2 * tune.yawZ * w * this.turnRate) * h;
+			this.turnSlide += this.turnRate * h;
+		} else {
+			this.turnSteerRate *= 1 - 3 * h;
+			this.turnRate *= 1 - 3 * h;
+			this.turnSteer *= 1 - 0.4 * h;
+			this.turnSlide *= 1 - 0.4 * h;
 		}
-		if (fc > 0) this.turn += (rTarget - this.turn) * (1 - Math.exp(-(4 + 4 * muF) * fc * h));
-		else this.turn *= 1 - 0.4 * h;
-		this.turn = clamp(this.turn, -2.5, 2.5);
-		this.yaw -= this.turn * h;
+		this.turn = clamp(this.turnSteer + this.turnSlide, -3, 3);
+		const dYaw = -this.turn * h;
+		this.yaw += dYaw;
+		// Réalignement après un choc contre un mur : rapide, borné, sans à-coup. Une rotation du volant
+		// dans le même sens compte pour le réalignement (pas de double rotation).
+		if (this.wallTurn !== 0) {
+			let lim = WALL.alignSpeed * h;
+			if (dYaw * this.wallTurn > 0) {
+				const used = Math.min(Math.abs(dYaw), Math.abs(this.wallTurn));
+				this.wallTurn -= Math.sign(this.wallTurn) * used;
+				lim = Math.max(0, lim - used);
+			}
+			const d = clamp(this.wallTurn * (1 - Math.exp(-WALL.alignRate * h)), -lim, lim);
+			this.yaw += d;
+			this.wallTurn = Math.abs(this.wallTurn - d) < 1e-4 ? 0 : this.wallTurn - d;
+		}
 
 		// La vitesse monde ne tourne pas avec la caisse : on la réexprime dans le nouveau repère.
-		const wx = fx * u + rx * v;
-		const wz = fz * u + rz * v;
+		const wvx = fx * u + rx * v;
+		const wvz = fz * u + rz * v;
 		const sy2 = Math.sin(this.yaw);
 		const cy2 = Math.cos(this.yaw);
-		u = -wx * sy2 - wz * cy2;
-		v = wx * cy2 - wz * sy2;
-		// Dévers, puis adhérence latérale (Coulomb).
+		u = -wvx * sy2 - wvz * cy2;
+		v = wvx * cy2 - wvz * sy2;
+		// Dévers, puis accroche latérale : la vitesse pivote vers le cap (moins quand l'arrière glisse).
 		v -= G * slopeR * 0.6 * ac * h;
+		// La glisse oriente la caisse, pas la trajectoire : l'accroche latérale ne baisse pas (arcade).
+		let latGrip = muC * G * STEERING.latGrip * ac * latBoost * (1 - 0.85 * wallW);
+		if (sliding > bMax) latGrip *= 1.6;
 		const grip = latGrip * h;
+		const vBefore = v;
 		v = v > grip ? v - grip : v < -grip ? v + grip : 0;
 		this.vx = -sy2 * u + cy2 * v;
 		this.vz = -cy2 * u - sy2 * v;
 
 		const k = 1 - Math.exp(-8 * h);
 		this.accel += ((u - u0) / h - this.accel) * k;
-		this.latAccel += (u * this.turn - this.latAccel) * k;
+		// Accélération latérale réelle = effort des pneus (la réexpression dans le repère tournant n'en
+		// est pas un) : u·r en virage établi, plafonnée par l'accroche en glisse.
+		this.latAccel += ((v - vBefore) / h - this.latAccel) * k;
 		this.speed = u;
 		this.lateral = v;
 
 		/* ── Vertical : pilonnement, tangage, roulis ── */
 		this.vy += (sumF / M - G) * h;
-		this.pitchRate += ((tqP + M * this.accel * CHASSIS.cgHeight * SUSPENSION.pitchGain) / CHASSIS.pitchInertia) * h;
-		this.rollRate += ((tqR + M * this.latAccel * CHASSIS.cgHeight * SUSPENSION.rollGain) / CHASSIS.rollInertia) * h;
+		this.pitchRate += ((tqP + M * this.accel * c.cgHeight * SUSPENSION.pitchGain) / this.pitchI) * h;
+		this.rollRate += ((tqR + M * this.latAccel * c.cgHeight * SUSPENSION.rollGain) / this.rollI) * h;
 		if (ac === 0) {
 			// En l'air : la caisse se recale doucement sur le sol en dessous (réception à plat).
-			const gp = Math.atan2(slopeF * L, L);
-			const gRoll = Math.atan2(slopeR * 2 * HT, 2 * HT);
+			const gp = Math.atan(slopeF);
+			const gRoll = Math.atan(slopeR);
 			this.pitchRate += ((gp - this.pitch) * 14 - this.pitchRate * 3) * h;
 			this.rollRate += ((gRoll - this.roll) * 20 - this.rollRate * 5) * h;
 		}
@@ -421,8 +622,8 @@ export class CarPhysics {
 		const sr2 = Math.sin(this.roll);
 		let lift = 0;
 		for (let i = 0; i < 4; i++) {
-			const c = gr[i] - (this.py - WHEEL_Z[i] * sp2 + WHEEL_X[i] * sr2) + SAG;
-			if (c - HARD > lift) lift = c - HARD;
+			const comp = gr[i] - (this.py - this.wz[i] * sp2 + this.wx[i] * sr2) + SAG;
+			if (comp - HARD > lift) lift = comp - HARD;
 		}
 		if (lift > 0) {
 			this.py += lift;
@@ -435,9 +636,10 @@ export class CarPhysics {
 		this.px += this.vx * h;
 		this.pz += this.vz * h;
 
-		const sideSlip = clamp((Math.abs(v) - 0.4) / 2.5, 0, 1);
-		const understeer = clamp(under * 1.6, 0, 1) * clamp((absU - 5) / 8, 0, 1);
-		this.stepSlip = Math.max(this.spin * 0.7, sideSlip, understeer, lock);
+		// Crissement : glisse latérale, patinage, ABS en action, lacet au plafond d'accroche.
+		const sideSlip = clamp((sliding - 0.04) / 0.22, 0, 1) * clamp((absU - 3) / 5, 0, 1);
+		const atLimit = clamp((Math.abs(u * this.turn) / (muC * G) - 1) * 1.5, 0, 0.6) * clamp((absU - 6) / 8, 0, 1);
+		this.stepSlip = Math.max(this.spin * 0.7, sideSlip, atLimit, absCut, this.handbrake && absU > 3 ? 0.5 : 0);
 	}
 
 	/** Murs durs de la route : on recale, on retire la vitesse vers le mur, on glisse. */
@@ -484,8 +686,8 @@ export class CarPhysics {
 			let maxX = 0;
 			let maxZ = 0;
 			for (let i = 0; i < 4; i++) {
-				const ox = cy * CORNER_X[i] + sy * CORNER_Z[i];
-				const oz = -sy * CORNER_X[i] + cy * CORNER_Z[i];
+				const ox = cy * this.cx[i] + sy * this.cz[i];
+				const oz = -sy * this.cx[i] + cy * this.cz[i];
 				const off = ox * nx + oz * nz;
 				if (off < minOff) {
 					minOff = off;
@@ -545,12 +747,22 @@ export class CarPhysics {
 		return gh < floor ? floor : gh;
 	}
 
-	/** `n` = normale du mur vers la route ; (cx, cz) = coin en contact, relatif au centre. */
+	/**
+	 * Rebond doux sur un mur. `n` = normale du mur vers la route ; (cx, cz) = coin en contact, relatif
+	 * au centre. La vitesse vers le mur repart vers la route (restitution modérée, plafonnée), le
+	 * frottement le long du mur reste faible, un choc de face freine plus mais la vitesse perdue est
+	 * en partie déviée le long du mur (jamais d'arrêt net). Le cap se réaligne sur le mur, un peu
+	 * tourné vers la route, en quelques centièmes de seconde (`wallTurn`) : pas de toupie.
+	 */
 	private hitWall(nx: number, nz: number, pen: number, cx: number, cz: number, dt: number) {
-		// Une partie de la pénétration se résout en tournant la caisse pour l'aligner sur le mur.
+		const sy = Math.sin(this.yaw);
+		const cy = Math.cos(this.yaw);
+		const fwd = this.speed < 0 ? -1 : 1;
+		// Coin arrière dans le mur (glisse) : la caisse pivote pour s'aligner, rotation bornée. Un coin
+		// avant est traité par le réalignement du cap, plus bas.
 		const k = cz * nx - cx * nz;
-		if (Math.abs(k) > 0.3) {
-			const dpsi = clamp((0.45 * pen) / k, -0.04, 0.04);
+		if (Math.abs(k) > 0.3 && (-sy * cx - cy * cz) * fwd < 0) {
+			const dpsi = clamp((0.45 * pen) / k, -0.03, 0.03);
 			this.yaw += dpsi;
 			pen -= dpsi * k;
 		}
@@ -561,23 +773,49 @@ export class CarPhysics {
 			this.px += nx * push;
 			this.pz += nz * push;
 		}
+		// Repère du mur : n vers la route, t le long du mur.
+		const tx = -nz;
+		const tz = nx;
 		const vn = this.vx * nx + this.vz * nz;
-		let tx = this.vx - nx * vn;
-		let tz = this.vz - nz * vn;
-		const tLen = Math.hypot(tx, tz);
-		let loss = 1.2 * dt;
-		let bounce = 0;
+		let vt = this.vx * tx + this.vz * tz;
+		let out = vn;
 		if (vn < 0) {
 			const hit = -vn;
 			if (hit > 0.8) this.impact = Math.max(this.impact, hit);
-			bounce = hit * 0.15;
-			loss += 0.35 * hit;
-			this.turn *= Math.max(0, 1 - hit * 0.08);
-		} else bounce = vn;
-		const keep = tLen > 1e-6 ? Math.max(0, tLen - loss) / tLen : 0;
-		tx *= keep;
-		tz *= keep;
-		this.vx = tx + nx * bounce;
-		this.vz = tz + nz * bounce;
+			const sp = Math.hypot(vn, vt);
+			// Sens de marche le long du mur : celui de la vitesse, sinon celui du nez.
+			const along = Math.abs(vt) > 0.5 ? Math.sign(vt) : Math.sign((-sy * tx - cy * tz) * fwd) || 1;
+			// Frottement de l'impact (faible), puis déviation d'une partie de la vitesse perdue de face.
+			const frontal = 1 - Math.abs(vt) / Math.max(sp, 1e-6);
+			vt -= Math.sign(vt) * Math.min(Math.abs(vt), WALL.friction * hit);
+			vt += along * WALL.deflect * hit * frontal;
+			out = Math.min(Math.max(WALL.restitution * hit, Math.min(WALL.bounceMin, 0.8 * hit)), WALL.bounceMax);
+			// Le volant reprend la main aussitôt, mais la rotation en cours vers le mur est amortie.
+			const keepTurn = Math.max(0.2, 1 - hit * 0.08);
+			this.turnSteer *= keepTurn;
+			this.turnSlide *= keepTurn;
+			this.turn = this.turnSteer + this.turnSlide;
+			this.turnRate *= 0.5;
+			this.turnSteerRate *= 0.5;
+			// Réalignement du cap : nez (dans le sens de marche) parallèle au mur dans le sens où l'on
+			// glisse, un peu tourné vers la route. La cible borne la rotation : jamais de toupie.
+			if (Math.abs(this.speed) > 2) {
+				const into = (sy * nx + cy * nz) * fwd; // composante du nez vers le mur
+				const ahead = (-sy * tx - cy * tz) * fwd * along; // composante du nez dans le sens de glisse
+				// Sortie dans l'axe du rebond : petite à haute vitesse le long du mur.
+				const exit = clamp(Math.atan2(out, Math.abs(vt)), WALL.exitMin, WALL.exitMax);
+				const need = Math.atan2(into, ahead) + exit;
+				if (need > 0) {
+					// d(avant·t)/dψ = -(droite·t) : sens de rotation qui amène le nez le long du mur.
+					const s = Math.sign(-(cy * tx - sy * tz) * fwd * along) || 1;
+					const total = s * Math.min(need, WALL.alignMax);
+					if (Math.abs(total) > Math.abs(this.wallTurn)) this.wallTurn = total;
+				}
+			}
+		}
+		// Frottement continu le long du mur : faible, on peut frotter sans s'arrêter.
+		vt = Math.abs(vt) > WALL.scrape * dt ? vt - Math.sign(vt) * WALL.scrape * dt : 0;
+		this.vx = tx * vt + nx * out;
+		this.vz = tz * vt + nz * out;
 	}
 }

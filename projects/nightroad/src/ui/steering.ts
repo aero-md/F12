@@ -17,12 +17,17 @@ export interface SteerTuning {
 	speedRef: number;
 }
 
+/**
+ * Seul étage de lissage du volant au clavier : la voiture applique `CarInput.steer` tel quel. Rampe
+ * linéaire qui part dès la première frame et atteint la butée en ~0,15 s à l'arrêt, ~0,25 s vite
+ * (la douceur à haute vitesse vient surtout de la voiture, qui donne moins de lacet par unité).
+ */
 export const KEYBOARD_STEER: Readonly<SteerTuning> = Object.freeze({
-	rampLow: 2.8,
-	rampHigh: 0.85,
-	centerLow: 4.2,
-	centerHigh: 2.0,
-	counter: 1.6,
+	rampLow: 6.5,
+	rampHigh: 4,
+	centerLow: 8,
+	centerHigh: 5,
+	counter: 1.5,
 	speedRef: 32,
 });
 
@@ -90,4 +95,11 @@ export function padToSteer(x: number, left: number, width: number, dead = 0.06):
 /** Lissage exponentiel indépendant du framerate. */
 export function approach(current: number, target: number, rate: number, dt: number): number {
 	return current + (target - current) * (1 - Math.exp(-rate * dt));
+}
+
+/** Comme `approach`, mais se pose exactement sur la cible une fois à moins de `snap`. */
+export function approachSnap(current: number, target: number, rate: number, dt: number, snap: number): number {
+	if (!Number.isFinite(current)) return target;
+	const next = approach(current, target, rate, dt);
+	return Math.abs(target - next) < snap ? target : next;
 }
