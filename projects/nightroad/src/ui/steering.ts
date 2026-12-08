@@ -1,5 +1,6 @@
 // Mise en forme des commandes : volant au clavier, pédales numériques, axes de manette, barre
 // tactile. Logique pure, sans DOM, testée dans tests/cockpit.
+import { registerTune } from '../core/tune';
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -15,6 +16,9 @@ export interface SteerTuning {
 	counter: number;
 	/** Vitesse (m/s) à partir de laquelle on applique les valeurs « High ». */
 	speedRef: number;
+	/** Quand ça survire (dérive > `slideMin`, rad), la rampe vers le contre-braquage est multipliée. */
+	oversteer: number;
+	slideMin: number;
 }
 
 /**
@@ -22,14 +26,37 @@ export interface SteerTuning {
  * linéaire qui part dès la première frame et atteint la butée en ~0,15 s à l'arrêt, ~0,25 s vite
  * (la douceur à haute vitesse vient surtout de la voiture, qui donne moins de lacet par unité).
  */
-export const KEYBOARD_STEER: Readonly<SteerTuning> = Object.freeze({
+export const KEYBOARD_STEER: SteerTuning = {
 	rampLow: 6.5,
 	rampHigh: 4,
 	centerLow: 8,
 	centerHigh: 5,
 	counter: 1.5,
 	speedRef: 32,
+	oversteer: 1.8,
+	slideMin: 0.06,
+};
+// Réglable en roulant avec `?tune` (relu à chaque pas). Sans `?tune`, ne fait rien.
+registerTune('Voiture · Commun · Rampe clavier', KEYBOARD_STEER, {
+	rampLow: [1, 15, 0.1],
+	rampHigh: [1, 15, 0.1],
+	centerLow: [1, 20, 0.1],
+	centerHigh: [1, 20, 0.1],
+	counter: [1, 3, 0.05],
+	oversteer: [1, 3, 0.05],
+	slideMin: [0, 0.3, 0.01],
+	speedRef: [5, 60, 1],
 });
+
+/**
+ * Dérive de la voiture vue par le volant (rad) : angle entre le cap et la vitesse, + quand le
+ * contre-braquage est à droite (la vitesse part à droite du nez). 0 sous 3 m/s ou en marche arrière.
+ */
+export function slideAngle(velocity: { x: number; z: number }, forward: { x: number; z: number }): number {
+	const u = velocity.x * forward.x + velocity.z * forward.z;
+	if (u < 3) return 0;
+	return Math.atan2(velocity.x * -forward.z + velocity.z * forward.x, u);
+}
 
 /** 0 à l'arrêt, 1 à `speedRef` et au-delà, avec une entrée douce. */
 export function speedBlend(speed: number, ref: number): number {
@@ -39,13 +66,15 @@ export function speedBlend(speed: number, ref: number): number {
 
 /**
  * Un pas du volant au clavier. `target` vaut -1, 0 ou 1 (ou une valeur intermédiaire : croix de la
- * manette). Rampe linéaire, plus lente à haute vitesse ; retour au centre ; contre-braquage rapide.
+ * manette). Rampe linéaire, plus lente à haute vitesse ; retour au centre ; contre-braquage rapide,
+ * plus rapide encore quand la voiture survire (`slide`, voir `slideAngle`).
  */
 export function stepKeyboardSteer(
 	current: number,
 	target: number,
 	dt: number,
 	speed: number,
+	slide = 0,
 	t: Readonly<SteerTuning> = KEYBOARD_STEER,
 ): number {
 	const k = speedBlend(speed, t.speedRef);
@@ -56,6 +85,8 @@ export function stepKeyboardSteer(
 	else if (current * target < 0) rate = Math.max(ramp, center * t.counter);
 	else if (Math.abs(target) < Math.abs(current)) rate = center;
 	else rate = ramp;
+	// Vers le contre-braquage (le côté où part la vitesse) quand ça survire : on rattrape vite.
+	if (Math.abs(slide) > t.slideMin && (target - current) * slide > 0) rate *= t.oversteer;
 	const step = rate * dt;
 	const next = current + clamp(target - current, -step, step);
 	return Math.abs(next) < 1e-4 && target === 0 ? 0 : next;

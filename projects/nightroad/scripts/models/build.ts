@@ -336,10 +336,15 @@ function build(id: CarModelId, dir: string) {
 		});
 	});
 
-	/* Optiques : décalques posés sur la caisse simplifiée */
-	const target = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(bodyMesh.positions, 3)).setIndex(new THREE.BufferAttribute(bodyMesh.indices, 1)));
-	target.updateMatrixWorld(true);
-	const lights: LightSet = LIGHT_LAYOUTS[id](target);
+	/* Optiques : sur la caisse simplifiée (et ses accessoires pour ce qui s'y pose, 3e stop du becquet) */
+	const toMesh = (m: { positions: Float32Array; indices: Uint32Array }) => {
+		const mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(m.positions, 3)).setIndex(new THREE.BufferAttribute(m.indices, 1)));
+		mesh.updateMatrixWorld(true);
+		return mesh;
+	};
+	const target = toMesh(bodyMesh);
+	const full = toMesh(concat(bodyPrims));
+	const lights: LightSet = LIGHT_LAYOUTS[id](target, full);
 	const lightPrims: GlbPrimitive[] = [];
 	for (const [name, geos] of Object.entries(lights.meshes) as [MaterialName, THREE.BufferGeometry[]][]) {
 		if (!geos.length) continue;

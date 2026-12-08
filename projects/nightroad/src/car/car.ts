@@ -1,7 +1,7 @@
 // La voiture : modèle + physique + optiques, derrière l'interface `Car` du contrat.
 import * as THREE from 'three';
 import { carModel } from '../core/cars';
-import type { CarModelId, CarState, CreateCar } from '../core/types';
+import type { CarModelId, CarState, CreateCar, WheelState } from '../core/types';
 import { LIGHTS, MODEL_PAINT, PAINT_COLOR } from './config';
 import { CarPhysics, SUSPENSION } from './dynamics';
 import { buildCivic } from './model';
@@ -16,6 +16,8 @@ export const createCar: CreateCar = () => {
 	const object = model.root;
 	const mats = model.materials;
 	const phys = new CarPhysics(CIVIC);
+	const wheel = (): WheelState => ({ contact: new THREE.Vector3(), slip: 0, grounded: true, surface: 'asphalt' });
+	const wheels: CarState['wheels'] = [wheel(), wheel(), wheel(), wheel()];
 
 	const state: CarState = {
 		position: object.position,
@@ -36,6 +38,7 @@ export const createCar: CreateCar = () => {
 		highBeam: false,
 		impact: 0,
 		road: null,
+		wheels,
 	};
 	const spin = [0, 0, 0, 0];
 
@@ -58,6 +61,13 @@ export const createCar: CreateCar = () => {
 		state.airborne = phys.airborne;
 		state.impact = phys.impact;
 		state.road = phys.hasRoad ? phys.road : null;
+		for (let i = 0; i < 4; i++) {
+			const w = wheels[i];
+			phys.wheelContact(i, w.contact);
+			w.slip = phys.wheelSlip[i];
+			w.grounded = phys.contact[i];
+			w.surface = phys.wheelSurface[i];
+		}
 
 		mats.tail.emissiveIntensity = state.braking ? LIGHTS.tailBrake : LIGHTS.tailRunning;
 		mats.brake3.emissiveIntensity = state.braking ? LIGHTS.brake3 : 0;

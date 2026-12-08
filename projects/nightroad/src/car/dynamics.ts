@@ -20,7 +20,11 @@ import { CIVIC, type CarProfile } from './profiles';
 const G = 9.81;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-export const SUSPENSION = Object.freeze({
+// Les objets de réglage ci-dessous (SUSPENSION, STEERING, WALL, et le profil de chaque voiture) ne
+// sont pas gelés : le panneau `?tune` (tuning.ts) les modifie en place, ils sont relus à chaque pas.
+
+/** Suspension. Seuls les gains de tangage et de roulis se règlent en roulant (le reste est lu au chargement). */
+export const SUSPENSION = {
 	/** Compression statique, m. */
 	sag: 0.08,
 	damping: 0.55,
@@ -32,22 +36,23 @@ export const SUSPENSION = Object.freeze({
 	/** Gains visuels du tangage (freinage, accélération) et du roulis (virage). */
 	pitchGain: 0.8,
 	rollGain: 0.2,
-});
+};
 
-export const STEERING = Object.freeze({
+export const STEERING = {
 	/** Braquage maximal des roues à l'arrêt, rad. */
 	lock: 0.6,
 	/** Angle visuel des roues : accélération latérale (×g) de référence et braquage minimal gardé. */
 	target: 2.4,
 	floor: 0.05,
 	/**
-	 * Lacet à pleine butée, en accélération latérale (×g × adhérence) : `turnLow` jusqu'à `turnSpeed[0]`,
-	 * `turnHigh` au-delà de `turnSpeed[1]` (m/s). Le lacet visé est proportionnel au braquage sur toute
+	 * Lacet à pleine butée, en accélération latérale (×g × adhérence) : `turnLow` jusqu'à `turnFrom`,
+	 * `turnHigh` au-delà de `turnTo` (m/s). Le lacet visé est proportionnel au braquage sur toute
 	 * la course (pas de coude où il sature d'un coup).
 	 */
 	turnLow: 1.5,
 	turnHigh: 1.38,
-	turnSpeed: [12, 26] as const,
+	turnFrom: 12,
+	turnTo: 26,
 	/**
 	 * Courbe du volant : lacet ∝ s·(1 + p·(1 − |s|)). Pente 1 + p au centre, 1 − p en butée : progressive,
 	 * sans coude ni seuil (l'ancien modèle saturait d'un coup vers la mi-course).
@@ -57,12 +62,12 @@ export const STEERING = Object.freeze({
 	yawW: 26,
 	/** Accroche latérale (×g × adhérence) : la vitesse qui pivote vers le cap. Au-dessus de `turn*`. */
 	latGrip: 1.6,
-});
-const TAN_LOCK = Math.tan(STEERING.lock);
+};
 
 /** Accélération latérale (×g × adhérence) que donne la pleine butée à la vitesse |u|. */
 export function turnAuthority(speed: number): number {
-	const [a, b] = STEERING.turnSpeed;
+	const a = STEERING.turnFrom;
+	const b = Math.max(STEERING.turnTo, a + 0.1);
 	const t = clamp((Math.abs(speed) - a) / (b - a), 0, 1);
 	return STEERING.turnLow + (STEERING.turnHigh - STEERING.turnLow) * t * t * (3 - 2 * t);
 }
@@ -76,11 +81,11 @@ export function steerCurve(s: number): number {
 /** Lacet (rad/s) à pleine butée à la vitesse |u| : cinématique à basse vitesse, accroche au-delà. */
 export function maxYawRate(speed: number, grip: number, wheelbase = CIVIC.chassis.wheelbase): number {
 	const u = Math.abs(speed);
-	return Math.min((u * TAN_LOCK) / wheelbase, (turnAuthority(u) * grip * G) / Math.max(u, 0.5));
+	return Math.min((u * Math.tan(STEERING.lock)) / wheelbase, (turnAuthority(u) * grip * G) / Math.max(u, 0.5));
 }
 
 /** Rebond doux sur les glissières, parois et lisières (`hitWall`). */
-export const WALL = Object.freeze({
+export const WALL = {
 	/** Part de la vitesse vers le mur rendue vers la route, et bornes de ce rebond (m/s). */
 	restitution: 0.35,
 	bounceMin: 0.6,
@@ -97,32 +102,14 @@ export const WALL = Object.freeze({
 	alignMax: 1.7,
 	alignRate: 8,
 	alignSpeed: 2.5,
-});
+};
 
 /** Adhérence relative selon le revêtement. */
 export const GRIP: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 1, gravel: 0.66, grass: 0.5 });
 const ROLLING_OFF: Readonly<Record<Surface, number>> = Object.freeze({ asphalt: 0, gravel: 0.035, grass: 0.065 });
 
-/** Personnalité de glisse par transmission. */
-interface DriftTuning {
-	/** Lacet du 2e ordre : pulsation (rad/s) et amortissement. Bas = pendule. */
-	yawW: number;
-	yawZ: number;
-	/** Vitesses de décrochage et de reprise de l'arrière, 1/s. */
-	onset: number;
-	recover: number;
-	/** Survirage de puissance (FR/RR) une fois en glisse, par unité d'accélérateur. */
-	power: number;
-	/** Rotation supplémentaire par unité de décrochage arrière, rad/s. */
-	over: number;
-}
-const DRIFT: Readonly<Record<CarProfile['handling']['drive'], DriftTuning>> = Object.freeze({
-	FF: { yawW: 15, yawZ: 0.95, onset: 7, recover: 3.5, power: 0, over: 1.5 },
-	FR: { yawW: 12, yawZ: 0.8, onset: 7, recover: 2.6, power: 0.45, over: 1.75 },
-	RR: { yawW: 7, yawZ: 0.55, onset: 3.2, recover: 1.0, power: 0.5, over: 2.1 },
-});
-/** Décrochage arrière au freinage en entrée de virage (frein × braquage). */
-const TRAIL_BRAKE = 0.5;
+/** Rattrapage assisté : vitesse minimale (m/s). Le reste de la glisse est par voiture (profile.drift). */
+const ASSIST_MIN_SPEED = 3;
 /** Civic : les gaz remettent droite (accroche et reprise renforcées). */
 const FF_PULL = 2.5;
 /** Civic : force du redressement par les gaz (rad/s par rad de dérive). */
@@ -199,6 +186,10 @@ export class CarPhysics {
 	readonly compression: number[] = [SAG, SAG, SAG, SAG];
 	readonly contact: boolean[] = [true, true, true, true];
 	readonly ground: number[] = [0, 0, 0, 0];
+	/** Par roue (0 AVG, 1 AVD, 2 ARG, 3 ARD) : glisse du pneu lissée 0..1 et revêtement sous la roue. */
+	readonly wheelSlip: number[] = [0, 0, 0, 0];
+	readonly wheelSurface: Surface[] = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
+	private readonly stepWheel = new Float64Array(4);
 	readonly trans: Transmission;
 	readonly engine: Engine;
 	readonly road: RoadProjection = newRoadProjection();
@@ -215,7 +206,6 @@ export class CarPhysics {
 	private kb = 0;
 	private pitchI = 0;
 	private rollI = 0;
-	private tune: DriftTuning = DRIFT.FF;
 
 	private readonly g: Ground = newGround();
 	private readonly probe = new Vector3();
@@ -251,7 +241,6 @@ export class CarPhysics {
 		const len = c.front + c.rear;
 		this.pitchI = (c.mass * (len * len + 1.3 * 1.3)) / 12;
 		this.rollI = (c.mass * (4 * c.halfWidth * c.halfWidth + 1.3 * 1.3)) / 12;
-		this.tune = DRIFT[p.handling.drive];
 		this.trans.setPowertrain(p.power);
 		this.engine.setPowertrain(p.power);
 	}
@@ -280,6 +269,8 @@ export class CarPhysics {
 		this.trailTime = 0;
 		this.throttle = this.brake = 0;
 		this.slip = this.spin = this.impact = 0;
+		this.wheelSlip.fill(0);
+		this.stepWheel.fill(0);
 		this.airborne = false;
 		this.airTime = 0;
 		this.trans.reset();
@@ -311,6 +302,7 @@ export class CarPhysics {
 		const n = Math.min(8, Math.ceil(dt / MAX_STEP - 1e-6));
 		const h = dt / n;
 		let slip = 0;
+		this.stepWheel.fill(0);
 		for (let i = 0; i < n; i++) {
 			this.step(h, world);
 			if (this.stepSlip > slip) slip = this.stepSlip;
@@ -321,6 +313,12 @@ export class CarPhysics {
 		this.airTime = grounded ? 0 : this.airTime + dt;
 		this.airborne = this.airTime > 0.08;
 		this.slip += (slip - this.slip) * (1 - Math.exp(-(slip > this.slip ? 14 : 6) * dt));
+		for (let i = 0; i < 4; i++) {
+			const s = this.stepWheel[i];
+			const w = this.wheelSlip[i];
+			// Une roue en l'air ne glisse sur rien : retombée franche.
+			this.wheelSlip[i] = this.contact[i] ? w + (s - w) * (1 - Math.exp(-(s > w ? 14 : 6) * dt)) : 0;
+		}
 		if (!Number.isFinite(this.px + this.py + this.pz + this.vx + this.vy + this.vz + this.yaw + this.turn)) this.recover();
 	}
 
@@ -335,6 +333,7 @@ export class CarPhysics {
 			this.ground[i] = Number.isFinite(this.g.height) ? this.g.height : Number.isFinite(this.py) ? this.py : 0;
 			this.compression[i] = SAG;
 			this.contact[i] = true;
+			this.wheelSurface[i] = this.g.surface;
 			if (i === 0) this.surface = this.g.surface;
 		}
 		const gr = this.ground;
@@ -363,7 +362,7 @@ export class CarPhysics {
 		const c = p.chassis;
 		const pw = p.power;
 		const hd = p.handling;
-		const tune = this.tune;
+		const tune = p.drift;
 		const M = c.mass;
 		const L = c.wheelbase;
 		const sy = Math.sin(this.yaw);
@@ -404,6 +403,7 @@ export class CarPhysics {
 			const gv = clamp((gh - this.ground[i]) / h, -12, 12);
 			this.ground[i] = gh;
 			const surf = this.g.surface;
+			this.wheelSurface[i] = surf;
 			const mu = GRIP[surf];
 			if (i < 2) {
 				muF += mu * 0.5;
@@ -432,8 +432,8 @@ export class CarPhysics {
 		const rc = nR / 2;
 		const ac = (nF + nR) / 4;
 		const gr = this.ground;
-		muF *= hd.grip;
-		muR *= hd.grip;
+		muF *= hd.grip * hd.front;
+		muR *= hd.grip * hd.rear;
 
 		/* ── Longitudinal : moteur, traction, freins ABS, résistances ── */
 		let u = this.vx * fx + this.vz * fz;
@@ -498,28 +498,35 @@ export class CarPhysics {
 		// la vitesse vers le mur).
 		const wallW = clamp(Math.abs(this.wallTurn) / 0.1, 0, 1);
 		const sliding = Math.abs(beta) * (1 - wallW);
+		// Sortie de glisse : volant relâché ou contre-braqué, même un peu. `into` = part du braquage qui
+		// entretient la glisse (vers l'intérieur, à l'opposé de la vitesse) ; au-delà de 0,35, le joueur
+		// drifte exprès et l'assistance s'efface.
+		const into = -this.steer * (beta >= 0 ? 1 : -1);
+		const exitW = sliding > 0.02 && u > ASSIST_MIN_SPEED ? clamp(1 - (into - 0.05) / 0.3, 0, 1) : 0;
 
 		// Adhérence arrière visée : freinage en entrée de virage, gaz selon la transmission, frein à main.
 		let gTarget = 1;
-		let recover = tune.recover;
+		let recover = tune.recover * (1 + tune.exitRecover * exitW);
 		let latBoost = 1;
 		// Freinage en virage : l'effet est un coup (≈ 0,4 s plein, éteint à 1,4 s), pas un état.
 		this.trailTime = this.brake > 0.1 && steerAbs > 0.3 ? this.trailTime + h : Math.max(0, this.trailTime - 2 * h);
 		if (u > 6 && rc > 0) {
 			const brakeTurn = this.brake * steerAbs * clamp(1.4 - this.trailTime, 0, 1);
-			gTarget -= TRAIL_BRAKE * brakeTurn;
+			gTarget -= tune.trail * brakeTurn;
 			if (hd.drive === 'FF') {
 				if (thr > 0.1) {
 					// Le train avant tire : l'arrière reprend vite, la vitesse s'aligne sur le cap.
 					recover *= 1 + FF_PULL * thr;
 					latBoost = 1 + 0.6 * thr * (1 - this.rearGrip);
 				} else {
-					// Pied levé : une glisse déjà amorcée s'entretient (progressif, sans seuil brutal).
-					gTarget -= 2 * LIFT_OFF * clamp((sliding - 0.03) / 0.05, 0, 1) * Math.max(steerAbs, 0.5);
+					// Pied levé : une glisse déjà amorcée s'entretient (progressif, sans seuil brutal), tant
+					// que le volant la tient.
+					gTarget -= 2 * LIFT_OFF * clamp((sliding - 0.03) / 0.05, 0, 1) * Math.max(steerAbs, 0.5) * (1 - exitW);
 				}
 			} else if (sliding > 0.08 && thr > 0.4) {
-				// Survirage de puissance : les gaz (plus qu'à mi-course) entretiennent la glisse.
-				gTarget -= tune.power * clamp((thr - 0.4) / 0.5, 0, 1) * clamp(sliding / 0.2, 0.4, 1);
+				// Survirage de puissance : les gaz (plus qu'à mi-course) entretiennent la glisse, moins
+				// quand le volant ne la tient plus.
+				gTarget -= tune.power * clamp((thr - 0.4) / 0.5, 0, 1) * clamp(sliding / 0.2, 0.4, 1) * (1 - 0.5 * exitW);
 			}
 		}
 		if (this.handbrake && absU > 3 && rc > 0) gTarget = Math.min(gTarget, 0.25);
@@ -538,13 +545,18 @@ export class CarPhysics {
 		// Aide : au-delà de la dérive maximale, on ramène le cap vers la trajectoire (jamais de tête-à-queue).
 		const bMax = hd.slideLimit;
 		if (beta > bMax || beta < -bMax) rDrive += 12 * (beta - clamp(beta, -bMax, bMax)) * (1 - wallW);
-		const rSlide = side * tune.over * loose * clamp(absU / 15, 0, 1.2);
+		// Rattrapage assisté : volant relâché ou contre-braqué, le nez revient vers la trajectoire
+		// d'autant plus vite que la dérive est grande (s'éteint avec elle : pas de dépassement).
+		rDrive += exitW * tune.assist * clamp(beta, -tune.assistMax, tune.assistMax) * (1 - wallW);
+		// En sortie, la part de la glisse s'éteint, amortie au moins critiquement (pas d'effet ressort).
+		const rSlide = side * tune.over * loose * clamp(absU / 15, 0, 1.2) * (1 - exitW);
 		if (fc > 0) {
 			const ws = STEERING.yawW * (0.5 + 0.5 * fc);
 			this.turnSteerRate += (ws * ws * (rDrive - this.turnSteer) - 2 * ws * this.turnSteerRate) * h;
 			this.turnSteer += this.turnSteerRate * h;
 			const w = tune.yawW;
-			this.turnRate += (w * w * (rSlide - this.turnSlide) - 2 * tune.yawZ * w * this.turnRate) * h;
+			const z = tune.yawZ + (Math.max(tune.yawZ, 1.1) - tune.yawZ) * exitW;
+			this.turnRate += (w * w * (rSlide - this.turnSlide) - 2 * z * w * this.turnRate) * h;
 			this.turnSlide += this.turnRate * h;
 		} else {
 			this.turnSteerRate *= 1 - 3 * h;
@@ -640,6 +652,26 @@ export class CarPhysics {
 		const sideSlip = clamp((sliding - 0.04) / 0.22, 0, 1) * clamp((absU - 3) / 5, 0, 1);
 		const atLimit = clamp((Math.abs(u * this.turn) / (muC * G) - 1) * 1.5, 0, 0.6) * clamp((absU - 6) / 8, 0, 1);
 		this.stepSlip = Math.max(this.spin * 0.7, sideSlip, atLimit, absCut, this.handbrake && absU > 3 ? 0.5 : 0);
+
+		// Glisse par pneu (traces, fumée) : l'arrière porte la dérive et le frein à main, les roues
+		// motrices le patinage ; l'avant ne frotte que légèrement en drift ou à la limite (pas de
+		// traces dans un virage normal, ni au freinage : l'ABS ne bloque jamais).
+		const drift = clamp((sliding - 0.04) / 0.25, 0, 1) * clamp((absU - 3) / 5, 0, 1);
+		const front = Math.max(0.35 * drift, 0.4 * atLimit, absCut, driveFront ? this.spin : 0);
+		const rear = Math.max(drift, this.handbrake && absU > 3 ? 0.75 : 0, absCut, driveFront ? 0 : this.spin);
+		for (let i = 0; i < 4; i++) {
+			const raw = this.contact[i] ? (i < 2 ? front : rear) : 0;
+			if (raw > this.stepWheel[i]) this.stepWheel[i] = raw;
+		}
+	}
+
+	/** Point de contact au sol de la roue i (0 AVG, 1 AVD, 2 ARG, 3 ARD), monde, même en l'air. */
+	wheelContact(i: number, out: Vector3): Vector3 {
+		const sy = Math.sin(this.yaw);
+		const cy = Math.cos(this.yaw);
+		const lx = this.wx[i];
+		const lz = this.wz[i];
+		return out.set(this.px + cy * lx + sy * lz, this.ground[i], this.pz - sy * lx + cy * lz);
 	}
 
 	/** Murs durs de la route : on recale, on retire la vitesse vers le mur, on glisse. */

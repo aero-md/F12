@@ -23,6 +23,8 @@ export class Controls implements Input {
 	readonly keys = new Set<string>();
 	/** Vitesse de la voiture (m/s), fournie par ui.update : le volant au clavier s'adoucit avec. */
 	speed = 0;
+	/** Dérive de la voiture (rad, `slideAngle`), fournie par ui.update : contre-braquage plus vif. */
+	slide = 0;
 
 	/* Manette, écrite par GamepadSource à chaque frame. */
 	padSteer = 0;
@@ -61,7 +63,7 @@ export class Controls implements Input {
 		const right = k.has('ArrowRight') || k.has('KeyD') ? 1 : 0;
 		const left = k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0;
 		const target = clamp(right - left + this.padDpadX, -1, 1);
-		this.kbSteer = stepKeyboardSteer(this.kbSteer, target, dt, this.speed);
+		this.kbSteer = stepKeyboardSteer(this.kbSteer, target, dt, this.speed, this.slide);
 
 		if (this.touchHeld) this.touchSteer = approach(this.touchSteer, this.touchTarget, 16, dt);
 		else this.touchSteer = stepKeyboardSteer(this.touchSteer, 0, dt, this.speed);

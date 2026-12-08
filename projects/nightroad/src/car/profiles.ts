@@ -27,6 +27,8 @@ export interface Powertrain {
 	wheelRadius: number;
 	/** Limiteur de vitesse électronique (m/s), Infinity sinon. */
 	governor: number;
+	/** Multiplicateur de la courbe de couple (réglage, 1 = d'origine). */
+	torqueScale: number;
 }
 
 export interface Chassis {
@@ -60,25 +62,68 @@ export interface Handling {
 	rearPeak: number;
 	/** Dérive de la caisse au-delà de laquelle l'aide ramène la voiture, rad. */
 	slideLimit: number;
+	/** Multiplicateurs d'adhérence de l'essieu avant et arrière (réglage, 1 = d'origine). */
+	front: number;
+	rear: number;
 }
 
+/** Personnalité de glisse (dynamics.ts). */
+export interface DriftTuning {
+	/** Lacet de la glisse, du 2e ordre : pulsation (rad/s) et amortissement. Bas = pendule. */
+	yawW: number;
+	yawZ: number;
+	/** Vitesses de décrochage et de reprise de l'arrière, 1/s. */
+	onset: number;
+	recover: number;
+	/** Décrochage arrière au freinage en entrée de virage (× frein × braquage). */
+	trail: number;
+	/** Survirage de puissance (FR/RR) une fois en glisse, par unité d'accélérateur. */
+	power: number;
+	/** Rotation supplémentaire par unité de décrochage arrière, rad/s. */
+	over: number;
+	/**
+	 * Rattrapage assisté, volant relâché ou contre-braqué : lacet ajouté vers la vitesse par radian
+	 * de dérive (1/s), dérive maximale prise en compte (rad), accélération de la reprise arrière.
+	 */
+	assist: number;
+	assistMax: number;
+	exitRecover: number;
+}
+
+/**
+ * Les sous-objets (moteur, châssis, tenue, glisse) restent modifiables en place : le panneau `?tune`
+ * les règle en roulant, la physique les relit à chaque pas.
+ */
 export interface CarProfile {
-	id: CarModelId;
-	power: Powertrain;
-	chassis: Chassis;
-	handling: Handling;
-	specs: Readonly<CarSpecs>;
+	readonly id: CarModelId;
+	readonly power: Powertrain;
+	readonly chassis: Chassis;
+	readonly handling: Handling;
+	readonly drift: DriftTuning;
+	readonly specs: Readonly<CarSpecs>;
 }
 
 const kmh = (v: number) => v / 3.6;
 
-function profile(id: CarModelId, power: Powertrain, chassis: Chassis, handling: Handling, topSpeed: number): CarProfile {
+/** Architecture du moteur (pour le son) : nombre de cylindres, disposition, suralimentation. */
+type EngineLayout = Pick<CarSpecs, 'cylinders' | 'layout' | 'turbo'>;
+
+function profile(
+	id: CarModelId,
+	power: Omit<Powertrain, 'torqueScale'>,
+	chassis: Chassis,
+	handling: Omit<Handling, 'front' | 'rear'>,
+	drift: DriftTuning,
+	topSpeed: number,
+	engine: EngineLayout,
+): CarProfile {
 	return Object.freeze({
 		id,
-		power: Object.freeze(power),
-		chassis: Object.freeze(chassis),
-		handling: Object.freeze(handling),
-		specs: Object.freeze({ idleRpm: power.idle, redlineRpm: power.redline, vtecRpm: power.vtec, gearCount: power.ratios.length, topSpeed }),
+		power: { ...power, torqueScale: 1 },
+		chassis,
+		handling: { ...handling, front: 1, rear: 1 },
+		drift,
+		specs: Object.freeze({ idleRpm: power.idle, redlineRpm: power.redline, vtecRpm: power.vtec, gearCount: power.ratios.length, topSpeed, ...engine }),
 	});
 }
 
@@ -102,7 +147,9 @@ export const CIVIC = profile(
 	},
 	{ mass: 1070, wheelbase: 2.635, halfTrack: 0.72, frontWeight: 0.62, cgHeight: 0.5, dragArea: 0.62, rolling: 0.011, halfWidth: 0.85, front: 2.17, rear: 2.01, yawRadius: 1.2 },
 	{ drive: 'FF', grip: 1.05, rearGrip: 1.06, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.36 },
+	{ yawW: 15, yawZ: 0.95, onset: 7, recover: 3.5, trail: 0.5, power: 0, over: 1.5, assist: 3, assistMax: 0.52, exitRecover: 3 },
 	kmh(230),
+	{ cylinders: 4, layout: 'inline', turbo: false },
 );
 
 /** BMW M3 E36 3.2 : S50 321 ch à 7 400, ~1 460 kg, propulsion, bridée à 255 km/h. */
@@ -125,7 +172,9 @@ export const BMW = profile(
 	},
 	{ mass: 1460, wheelbase: 2.707, halfTrack: 0.71, frontWeight: 0.5, cgHeight: 0.5, dragArea: 0.66, rolling: 0.011, halfWidth: 0.86, front: 2.12, rear: 2.31, yawRadius: 1.3 },
 	{ drive: 'FR', grip: 1.08, rearGrip: 1.04, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.4 },
+	{ yawW: 12, yawZ: 0.8, onset: 7, recover: 2.6, trail: 0.5, power: 0.45, over: 1.75, assist: 1.6, assistMax: 0.52, exitRecover: 1.5 },
 	kmh(255),
+	{ cylinders: 6, layout: 'inline', turbo: false },
 );
 
 /** Porsche 964 Turbo RWB : flat-6 turbo ~360 ch, ~1 470 kg (40/60), propulsion moteur arrière. */
@@ -148,7 +197,9 @@ export const PORSCHE = profile(
 	},
 	{ mass: 1470, wheelbase: 2.261, halfTrack: 0.74, frontWeight: 0.4, cgHeight: 0.48, dragArea: 0.74, rolling: 0.011, halfWidth: 0.93, front: 2.05, rear: 2.2, yawRadius: 1.42 },
 	{ drive: 'RR', grip: 1.1, rearGrip: 1.12, frontPeak: 0.13, rearPeak: 0.11, slideLimit: 0.43 },
+	{ yawW: 7, yawZ: 0.55, onset: 3.2, recover: 1.0, trail: 0.5, power: 0.5, over: 2.1, assist: 0.9, assistMax: 0.52, exitRecover: 1 },
 	kmh(280),
+	{ cylinders: 6, layout: 'flat', turbo: true },
 );
 
 export const PROFILES: Readonly<Record<CarModelId, CarProfile>> = Object.freeze({ civic: CIVIC, bmw: BMW, porsche: PORSCHE });

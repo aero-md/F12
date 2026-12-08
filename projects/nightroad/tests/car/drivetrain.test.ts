@@ -42,6 +42,12 @@ describe('specs par voiture', () => {
 		expect(ch(torqueAt(PORSCHE.power, 5500), 5500)).toBeLessThan(380);
 	});
 
+	test('architecture moteur pour le son : 4 en ligne, 6 en ligne, flat-6 turbo', () => {
+		expect([CIVIC.specs.cylinders, CIVIC.specs.layout, CIVIC.specs.turbo]).toEqual([4, 'inline', false]);
+		expect([BMW.specs.cylinders, BMW.specs.layout, BMW.specs.turbo]).toEqual([6, 'inline', false]);
+		expect([PORSCHE.specs.cylinders, PORSCHE.specs.layout, PORSCHE.specs.turbo]).toEqual([6, 'flat', true]);
+	});
+
 	for (const p of ALL) {
 		test(`${p.id} : rapports décroissants, wheelRpm et speedAtRpm inverses`, () => {
 			for (let g = 1; g < p.specs.gearCount; g++) expect(overallRatio(p.power, g)).toBeGreaterThan(overallRatio(p.power, g + 1));

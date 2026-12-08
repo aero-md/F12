@@ -151,6 +151,52 @@ describe('glisse au freinage d’entrée de virage', () => {
 	});
 });
 
+/**
+ * Depuis un drift de 20° (frein à main et plein braquage à droite), sans gaz : volant relâché
+ * (`counter` = 0) ou contre-braqué à moitié (0,5). Temps de retour sous 5° et dépassement de
+ * l'autre côté.
+ */
+function recover(p: CarProfile, counter: number, kmh: number) {
+	const world = openWorld();
+	const { car } = spawn(p, world);
+	toSpeed(car, world, kmh / 3.6);
+	let n = 0;
+	while (Math.abs(beta(car)) < (20 * Math.PI) / 180 && n++ < 240) car.update(DT, input(0, 0, 1, true), world);
+	const side = Math.sign(beta(car));
+	let t5 = Infinity;
+	let over = 0;
+	for (let i = 0; i < Math.round(3 / DT); i++) {
+		car.update(DT, input(0, 0, -counter), world);
+		const b = deg(beta(car)) * side;
+		if (t5 === Infinity && Math.abs(b) < 5) t5 = (i + 1) * DT;
+		if (t5 !== Infinity) over = Math.max(over, -b);
+	}
+	return { t5, over };
+}
+
+describe('rattrapage de drift assisté', () => {
+	// Civic la plus facile, BMW intermédiaire, Porsche plus lente (pendule) mais rattrapable.
+	const LIMIT: Record<string, number> = { civic: 0.6, bmw: 0.9, porsche: 1.3 };
+	for (const p of ALL) {
+		test(`${p.id} : depuis 20°, volant relâché ou contre-braqué à moitié, droite en < ${LIMIT[p.id]} s sans repartir`, () => {
+			for (const kmh of [50, 80, 120, 160]) {
+				for (const counter of [0, 0.5]) {
+					const r = recover(p, counter, kmh);
+					if (kmh === 80) console.log(`${p.id} ${counter ? 'contre-braqué' : 'relâché'} (80 km/h) : < 5° en ${r.t5.toFixed(2)} s, dépassement ${r.over.toFixed(1)}°`);
+					expect(r.t5).toBeLessThan(LIMIT[p.id]);
+					expect(r.over).toBeLessThan(3);
+				}
+			}
+		});
+	}
+
+	test('personnalités : la Civic se rattrape plus vite que la BMW, la BMW que la Porsche', () => {
+		const t = (p: CarProfile) => recover(p, 0, 80).t5;
+		expect(t(CIVIC)).toBeLessThan(t(BMW));
+		expect(t(BMW)).toBeLessThan(t(PORSCHE));
+	});
+});
+
 describe('ABS et stabilité', () => {
 	for (const p of ALL) {
 		test(`${p.id} : freinage d'urgence en braquant, la voiture tourne encore`, () => {

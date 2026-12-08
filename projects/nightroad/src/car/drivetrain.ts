@@ -34,16 +34,18 @@ export function speedAtRpm(p: Powertrain, rpm: number, gear: number): number {
 	return r > 0 ? ((rpm / RPM_PER_RADS) * p.wheelRadius) / r : 0;
 }
 
+/** Couple à pleine charge (N·m) à ce régime, multiplicateur de réglage compris. */
 export function torqueAt(p: Powertrain, rpm: number): number {
 	const xs = p.torqueRpm;
 	const ys = p.torqueNm;
-	if (rpm <= xs[0]) return ys[0];
+	const k = p.torqueScale ?? 1;
+	if (rpm <= xs[0]) return ys[0] * k;
 	const n = xs.length;
-	if (rpm >= xs[n - 1]) return ys[n - 1];
+	if (rpm >= xs[n - 1]) return ys[n - 1] * k;
 	let i = 1;
 	while (xs[i] < rpm) i++;
 	const t = (rpm - xs[i - 1]) / (xs[i] - xs[i - 1]);
-	return ys[i - 1] + (ys[i] - ys[i - 1]) * t;
+	return (ys[i - 1] + (ys[i] - ys[i - 1]) * t) * k;
 }
 
 /** Frein moteur pied levé (N·m, positif = retient). */

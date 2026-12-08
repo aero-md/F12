@@ -7,6 +7,7 @@ import {
 	padToSteer,
 	shapeAxis,
 	shapeTrigger,
+	slideAngle,
 	speedBlend,
 	stepKeyboardSteer,
 	stepPedal,
@@ -88,6 +89,32 @@ describe('volant au clavier', () => {
 		}
 		const ramp = timeTo(0, 1, 1, 30);
 		expect(counter).toBeLessThan(ramp);
+	});
+
+	test('survirage : la rampe vers le contre-braquage s’accélère, pas l’autre', () => {
+		const slide = 0.3; // la vitesse part à droite : contre-braquer = braquer à droite
+		const n = (from: number, target: number, s: number) => {
+			let v = from;
+			let k = 0;
+			while (v !== target && k++ < 600) v = stepKeyboardSteer(v, target, 1 / 60, 20, s);
+			return k;
+		};
+		// Touche opposée, volant relâché : plus vite avec la dérive.
+		expect(n(-1, 1, slide)).toBeLessThan(n(-1, 1, 0) * 0.7);
+		expect(n(-1, 0, slide)).toBeLessThan(n(-1, 0, 0) * 0.7);
+		// Braquer vers l'intérieur (entretenir la glisse) : inchangé.
+		expect(n(0, -1, slide)).toBe(n(0, -1, 0));
+		// Petite dérive : pas d'effet.
+		expect(n(-1, 1, KEYBOARD_STEER.slideMin * 0.5)).toBe(n(-1, 1, 0));
+	});
+
+	test('slideAngle : signe du contre-braquage, nul à l’arrêt', () => {
+		const fwd = { x: 0, z: -1 };
+		// Vitesse qui part à droite du nez (+X) : contre-braquage à droite, positif.
+		expect(slideAngle({ x: 5, z: -20 }, fwd)).toBeGreaterThan(0.2);
+		expect(slideAngle({ x: -5, z: -20 }, fwd)).toBeLessThan(-0.2);
+		expect(slideAngle({ x: 0, z: -20 }, fwd)).toBe(0);
+		expect(slideAngle({ x: 1, z: -1 }, fwd)).toBe(0);
 	});
 
 	test('indépendant du framerate (à la quantification près)', () => {
