@@ -36,7 +36,7 @@ videos.ps1           outil des pages vidéo unlisted         → ouvrier « serv
 home/                accueil, statique, sans build          → ouvrier « accueil »
 projects/win7/       app SvelteKit (bureau Win7)            → ouvrier « win7 »
 projects/penguinjump/  jeu Banquise, statique, sans build   → ouvrier « accueil »
-projects/nightroad/  jeu Night Road, Vite + TS + three.js  → équipe nightroad (voir son CONTRACT.md)
+../nightroad/        jeu Night Road, repo séparé (github.com/aero-md/nightroad), cloné à côté de F12
 unlisted/<id>/       pages secrètes, GITIGNORÉ, seule copie hors prod : ne rien supprimer
 ```
 
@@ -56,6 +56,9 @@ unlisted/<id>/       pages secrètes, GITIGNORÉ, seule copie hors prod : ne rie
       "description": { "fr": "…", "en": "…" },
       "date": "2026-03-04",                 // AAAA-MM-JJ, date de création du projet
       "spa": true,                          // true : chemin inconnu sous /<slug>/ → sites/<slug>/index.html
+      "repo": "https://github.com/…",      // optionnel : le projet vit dans son propre repo, cloné à
+                                            // côté de F12 dans build.cwd (ex. "../nightroad") ; le
+                                            // déploiement le clone s'il est absent, jamais exposé par l'API
       "build": {
         "cwd": "projects/win7",             // optionnel : dossier (relatif au dépôt) où lancer command
         "command": "bun run build",         // optionnel : commande de build
@@ -78,7 +81,11 @@ L'ordre du tableau est l'ordre d'affichage sur l'accueil.
 ]
 ```
 
-Les champs `spa` et `build` ne sortent jamais par l'API.
+Les champs `spa`, `build` et `repo` ne sortent jamais par l'API.
+
+Un projet peut vivre dans F12 (`projects/<slug>/`) ou dans son propre repo public, cloné dans le
+dossier frère (`E:\Dev\<slug>` à côté de `E:\Dev\F12`) et déclaré avec `repo`. Night Road est le
+premier dans ce cas ; win7 et Banquise restent dans F12 pour l'instant.
 
 ## Règles pour chaque projet public
 

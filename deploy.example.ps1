@@ -67,6 +67,28 @@ $projects = @(foreach ($p in @($manifest.projects)) {
 })
 Write-Host "    $($projects.Count) projet(s) : $(($projects | ForEach-Object slug) -join ', ')" -ForegroundColor DarkGray
 
+# ── Projets dans leur propre repo ──────────────────────────────────────────────
+# Un projet qui a un champ `repo` vit hors de F12, cloné à côté (build.cwd, ex. "../nightroad").
+# Absent : on le clone et on installe ses dépendances. Présent : on build ce qui est sur le disque
+# (pas de pull automatique, comme pour les projets internes).
+if (-not $SkipBuild) {
+    foreach ($p in $projects) {
+        if (-not $p.repo) { continue }
+        if (-not $p.build.cwd) { Write-Warn "$($p.slug) : repo sans build.cwd : clone impossible"; continue }
+        $dir = Join-Path $PSScriptRoot ([string]$p.build.cwd)
+        if (Test-Path $dir) { continue }
+        Write-Step "$($p.slug) : clone de $($p.repo) dans $($p.build.cwd)"
+        git clone $p.repo $dir
+        if ($LASTEXITCODE -ne 0) { throw "Clone de $($p.slug) a échoué" }
+        Push-Location $dir
+        try {
+            bun install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw "bun install de $($p.slug) a échoué" }
+        }
+        finally { Pop-Location }
+    }
+}
+
 # ── Build des projets ──────────────────────────────────────────────────────────
 if (-not $SkipBuild) {
     foreach ($p in $projects) {

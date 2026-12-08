@@ -38,10 +38,11 @@
       },
       "date": "2026-12-07",
       "spa": false,
+      "repo": "https://github.com/aero-md/nightroad.git",
       "build": {
-        "cwd": "projects/nightroad",
+        "cwd": "../nightroad",
         "command": "bun run build",
-        "output": "projects/nightroad/build"
+        "output": "../nightroad/build"
       }
     }
   ]
