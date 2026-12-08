@@ -4,15 +4,13 @@ import * as THREE from 'three';
 import { newRoadFrame } from '../core/util';
 import type { Ctx } from './context';
 import { barrier } from './models';
-import { vnoise1 } from './noise';
 import { RAIL_OFF, RAIL_STEP, SKIRT_DROP, SKIRT_W } from './profile';
 import { DS, S_START } from './track';
 
 export const CHUNK = 100;
 
-const C_ASPHALT = new THREE.Color(0x3a3a3e);
-const C_GRAVEL = new THREE.Color(0x4b4841);
-const C_SKIRT = new THREE.Color(0x35332d);
+/** Période de la coordonnée longitudinale des textures (v = s modulo VP), multiple de toutes leurs périodes. */
+const VP = 1024;
 const C_AMBER = new THREE.Color(0xffa63a);
 const C_WHITE = new THREE.Color(0xf2f2ee);
 
@@ -52,24 +50,32 @@ function placeAt(ctx: Ctx, s: number, lateral: number, dy: number, flip = false)
 class Batch {
 	pos: number[] = [];
 	nor: number[] = [];
-	col: number[] = [];
+	/** Coordonnées de texture de la chaussée (voir materials.ts) : `size` composantes par sommet. */
+	tex: number[] = [];
 	idx: number[] = [];
-	vert(p: THREE.Vector3, n: THREE.Vector3, c?: THREE.Color) {
+	constructor(
+		private texName = '',
+		private texSize = 0,
+	) {}
+	vert(p: THREE.Vector3, n: THREE.Vector3, ...t: number[]) {
 		this.pos.push(p.x, p.y, p.z);
 		this.nor.push(n.x, n.y, n.z);
-		if (c) this.col.push(c.r, c.g, c.b);
+		for (let i = 0; i < this.texSize; i++) this.tex.push(t[i]);
 		return this.pos.length / 3 - 1;
 	}
 	build(): THREE.BufferGeometry {
 		const g = new THREE.BufferGeometry();
 		g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
 		if (this.nor.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-		if (this.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+		if (this.texSize) g.setAttribute(this.texName, new THREE.Float32BufferAttribute(this.tex, this.texSize));
 		g.setIndex(this.idx);
 		g.computeBoundingSphere();
 		return g;
 	}
 }
+
+/** Origine de v pour un morceau : multiple de VP, pour que v reste petit (précision) et continu. */
+const vBase = (c: Chunk) => Math.floor(c.s0 / VP) * VP;
 
 const P = new THREE.Vector3();
 const N = new THREE.Vector3();
@@ -81,25 +87,24 @@ function surf(l: number, dy: number): THREE.Vector3 {
 
 function ribbon(ctx: Ctx, c: Chunk): THREE.Mesh {
 	const tr = ctx.track;
-	const b = new Batch();
+	// aRoad = (latéral, v, demi-largeur revêtue, bord de l'accotement) : le shader choisit asphalte,
+	// gravier ou rampe, place traces de roues, rustines et bords effrités.
+	const b = new Batch('aRoad', 4);
 	const rows = Math.round((c.s1 - c.s0) / DS) + 1;
-	const col = new THREE.Color();
+	const v0 = vBase(c);
 	for (let r = 0; r < rows; r++) {
 		const s = c.s0 + r * DS;
 		tr.frame(s, frame);
 		const w2 = frame.width / 2;
 		const edge = w2 + tr.egw;
-		const shade = 1 + 0.06 * vnoise1(ctx.seed ^ 0x515, s / 23);
 		// Rampe de SKIRT_W au-delà de l'accotement : groundAt rend max(rampe, terrain), comme le GPU.
 		const L = [-edge - SKIRT_W, -edge, -w2, w2, edge, edge + SKIRT_W];
 		const D = [-SKIRT_DROP, 0, 0, 0, 0, -SKIRT_DROP];
 		for (let q = 0; q < 5; q++) {
-			const cc = q === 2 ? C_ASPHALT : q === 0 || q === 4 ? C_SKIRT : C_GRAVEL;
-			col.copy(cc).multiplyScalar(shade);
 			for (const e of [q, q + 1]) {
 				const skirt = q === 0 || q === 4;
 				const n = skirt ? N.copy(frame.right).multiplyScalar((Math.sign(L[q === 0 ? 0 : 5]) * SKIRT_DROP) / SKIRT_W).add(frame.up).normalize() : frame.up;
-				b.vert(surf(L[e], D[e]), n, col);
+				b.vert(surf(L[e], D[e]), n, L[e], s - v0, w2, edge);
 			}
 		}
 		if (r > 0) {
@@ -114,14 +119,15 @@ function ribbon(ctx: Ctx, c: Chunk): THREE.Mesh {
 	return mesh;
 }
 
-function strip(ctx: Ctx, b: Batch, sa: number, sb: number, lat: number, half: number) {
+function strip(ctx: Ctx, b: Batch, sa: number, sb: number, lat: number, half: number, v0: number) {
 	const tr = ctx.track;
 	const n = Math.max(1, Math.ceil((sb - sa) / 1.5));
 	const base = b.pos.length / 3;
 	for (let i = 0; i <= n; i++) {
-		tr.frame(sa + ((sb - sa) * i) / n, frame);
-		b.vert(surf(lat - half, 0.006), frame.up);
-		b.vert(surf(lat + half, 0.006), frame.up);
+		const s = sa + ((sb - sa) * i) / n;
+		tr.frame(s, frame);
+		b.vert(surf(lat - half, 0.006), frame.up, lat - half, s - v0);
+		b.vert(surf(lat + half, 0.006), frame.up, lat + half, s - v0);
 		if (i > 0) {
 			const a = base + (i - 1) * 2;
 			b.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -131,7 +137,9 @@ function strip(ctx: Ctx, b: Batch, sa: number, sb: number, lat: number, half: nu
 
 function markings(ctx: Ctx, c: Chunk): THREE.Mesh {
 	const tr = ctx.track;
-	const b = new Batch();
+	// aPaint = (latéral, v) : usure de la peinture.
+	const b = new Batch('aPaint', 2);
+	const v0 = vBase(c);
 	// Lignes de rive continues, à 0,22 m du bord, rangée par rangée (suivent la largeur).
 	for (const side of [-1, 1]) {
 		const base = b.pos.length / 3;
@@ -140,8 +148,8 @@ function markings(ctx: Ctx, c: Chunk): THREE.Mesh {
 			const s = c.s0 + r * DS;
 			tr.frame(s, frame);
 			const l = side * (frame.width / 2 - 0.22);
-			b.vert(surf(l - 0.06, 0.006), frame.up);
-			b.vert(surf(l + 0.06, 0.006), frame.up);
+			b.vert(surf(l - 0.06, 0.006), frame.up, l - 0.06, s - v0);
+			b.vert(surf(l + 0.06, 0.006), frame.up, l + 0.06, s - v0);
 			if (r > 0) {
 				const a = base + (r - 1) * 2;
 				b.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -152,7 +160,7 @@ function markings(ctx: Ctx, c: Chunk): THREE.Mesh {
 	for (let sd = Math.ceil(Math.max(0, c.s0) / 10) * 10; sd < c.s1; sd += 10) {
 		tr.evalAt(sd + 1.5);
 		if (tr.ew < 5.5) continue;
-		strip(ctx, b, sd, sd + 3, 0, 0.06);
+		strip(ctx, b, sd, sd + 3, 0, 0.06, v0);
 	}
 	return new THREE.Mesh(b.build(), ctx.mats.marking);
 }

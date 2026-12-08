@@ -5,10 +5,13 @@ import type { CreateWorld, Ground, Quality, World } from '../core/types';
 import { newGround, newRoadFrame, newRoadProjection } from '../core/util';
 import { CHUNK, type Chunk, buildChunk, createChunk, disposeChunk } from './chunk';
 import { type Ctx, QUALITY } from './context';
+import { buildGrass, createGrassAssets, disposeGrass, grassLod, tileDistance } from './grass';
 import { createMaterials } from './materials';
 import { createModels } from './models';
 import { Profile, SKIRT_DROP, SKIRT_W } from './profile';
 import { Terrain } from './terrain';
+import { createDetailTexture } from './textures';
+import { WORLD_TUNE, onGrassRebuild } from './tuning';
 import { GATHER, STEP, TILE, type Tile, buildTile, createTile, disposeTile, sampleGrid, tileKey } from './tile';
 import { CS, DS, S_START, Track } from './track';
 
@@ -22,12 +25,17 @@ const BUDGET_URGENT = 10;
 const BUDGET_FIRST = 400;
 /** Une tâche plus proche que ça (m) et pas finie : on pousse le budget. */
 const URGENT = 110;
+/** Herbe : construite en deçà de portée + GRASS_IN, libérée au-delà de portée + GRASS_OUT (m). */
+const GRASS_IN = 60;
+const GRASS_OUT = 110;
 
 interface Job {
 	gen: Generator<void, void, void>;
 	prio: number;
 	chunk?: Chunk;
 	tile?: Tile;
+	/** Herbe de cette dalle. */
+	grass?: Tile;
 	dead: boolean;
 }
 
@@ -42,14 +50,19 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 	const track = new Track(seed);
 	const profile = new Profile(seed, track);
 	const terrain = new Terrain(track, profile, seed);
-	const mats = createMaterials();
+	const detail = createDetailTexture(QUALITY[quality].aniso);
+	const mats = createMaterials(detail);
 	const models = createModels();
-	const ctx: Ctx = { seed, track, profile, terrain, mats, models, q: QUALITY[quality] };
+	const grassAssets = createGrassAssets();
+	const ctx: Ctx = { seed, track, profile, terrain, mats, models, grass: grassAssets, q: QUALITY[quality] };
 
 	const object = new THREE.Group();
 	object.name = 'world';
 	const chunks = new Map<number, ChunkRec>();
 	const tiles = new Map<number, Tile>();
+	/** Les dalles chargées, en tableau (parcouru à chaque frame sans itérateur). */
+	const tileArr: Tile[] = [];
+	let tilesDirty = false;
 	const tileJobs = new Map<number, Job>();
 	let jobs: Job[] = [];
 	let focusS = 10;
@@ -90,6 +103,7 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 				const tz = (key % 65536) - 32768;
 				t = createTile(tx, tz);
 				tiles.set(key, t);
+				tilesDirty = true;
 				object.add(t.group);
 				const tj: Job = { gen: buildTile(ctx, t), prio: 0, tile: t, dead: false };
 				tileJobs.set(key, tj);
@@ -114,6 +128,7 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 				tileJobs.delete(key);
 				disposeTile(t);
 				tiles.delete(key);
+				tilesDirty = true;
 			}
 		}
 		chunks.delete(k);
@@ -137,9 +152,61 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 			if (r.done) {
 				jobs.shift();
 				if (j.tile) tileJobs.delete(j.tile.key);
+				if (j.grass) j.grass.grassJob = null;
 			}
 			if (performance.now() - t0 > budget) break;
 		}
+	}
+
+	/**
+	 * Herbe des dalles proches : lance la construction en approche, libère en s'éloignant, et règle le
+	 * nombre de touffes dessinées selon la distance. Sans allocation hors création/libération.
+	 */
+	function streamGrass() {
+		const T = WORLD_TUNE;
+		const gr = ctx.q.grass * T.portée;
+		grassAssets.uRange.value = gr;
+		grassAssets.uHeight.value = T.hauteur;
+		grassAssets.uWind.value = T.vent;
+		const du = mats.detail;
+		du.uNrBump.value = T.relief;
+		du.uNrDetail.value = T.contraste;
+		du.uNrScale.value = T.échelle;
+		if (tilesDirty) {
+			tileArr.length = 0;
+			for (const t of tiles.values()) tileArr.push(t);
+			tilesDirty = false;
+		}
+		for (let i = 0; i < tileArr.length; i++) {
+			const t = tileArr[i];
+			const d = tileDistance(t, focus.x, focus.z);
+			if (t.grass) {
+				if (gr <= 0 || d > gr + GRASS_OUT) disposeGrass(t);
+				else grassLod(t.grass, d, gr);
+			} else if (gr > 0 && t.done && !t.grassJob && d < gr + GRASS_IN) {
+				const job: Job = { gen: buildGrass(ctx, t, grassAssets), prio: d, grass: t, dead: false };
+				t.grassJob = job;
+				jobs.push(job);
+			}
+		}
+	}
+
+	// Densité changée dans le panneau de réglage : l'herbe se reconstruit au fil du streaming.
+	const offRebuild = onGrassRebuild(() => {
+		for (const t of tileArr) disposeGrass(t);
+	});
+
+	function sortJobs() {
+		for (const j of jobs) {
+			if (j.chunk) j.prio = Math.abs((j.chunk.s0 + j.chunk.s1) / 2 - focusS) * 0.8;
+			else if (j.tile) {
+				const cx = (j.tile.tx + 0.5) * TILE - focus.x;
+				const cz = (j.tile.tz + 0.5) * TILE - focus.z;
+				j.prio = Math.sqrt(cx * cx + cz * cz);
+			} else if (j.grass) j.prio = tileDistance(j.grass, focus.x, focus.z);
+		}
+		jobs = jobs.filter((j) => !j.dead);
+		jobs.sort((a, b) => a.prio - b.prio);
 	}
 
 	function locate(p: THREE.Vector3) {
@@ -223,21 +290,24 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 			for (const k of [...chunks.keys()]) if (k < kMin - 1 || k > kMax + 1) unloadChunk(k);
 			for (let k = kMin; k <= kMax; k++) if (!chunks.has(k)) loadChunk(k);
 
-			for (const j of jobs) {
-				if (j.chunk) j.prio = Math.abs((j.chunk.s0 + j.chunk.s1) / 2 - focusS) * 0.8;
-				else if (j.tile) {
-					const cx = (j.tile.tx + 0.5) * TILE - focus.x;
-					const cz = (j.tile.tz + 0.5) * TILE - focus.z;
-					j.prio = Math.sqrt(cx * cx + cz * cz);
-				}
-			}
-			jobs = jobs.filter((j) => !j.dead);
-			jobs.sort((a, b) => a.prio - b.prio);
+			streamGrass();
+			sortJobs();
 			if (first || dt === 0) {
 				first = false;
 				runJobs(BUDGET_FIRST, 2 * URGENT);
+				// Les dalles proches viennent d'être finies : leur herbe aussi, pas d'apparition au départ.
+				streamGrass();
+				sortJobs();
+				runJobs(BUDGET_FIRST, 2 * URGENT);
+				streamGrass();
 			}
-			const urgent = jobs.length > 0 && jobs[0].prio < URGENT;
+			// L'herbe n'est jamais urgente : c'est la première tâche route ou terrain qui décide.
+			let urgent = false;
+			for (let i = 0; i < jobs.length; i++) {
+				if (jobs[i].grass) continue;
+				urgent = jobs[i].prio < URGENT;
+				break;
+			}
 			runJobs(urgent ? BUDGET_URGENT : BUDGET, Infinity);
 		},
 
@@ -311,6 +381,8 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 		setQuality(q: Quality) {
 			if (ctx.q === QUALITY[q]) return;
 			ctx.q = QUALITY[q];
+			detail.anisotropy = ctx.q.aniso;
+			detail.needsUpdate = true;
 			unloadAll();
 			first = true;
 		},
@@ -319,6 +391,9 @@ export const createWorld: CreateWorld = ({ seed, quality }) => {
 			unloadAll();
 			for (const m of mats.all()) m.dispose();
 			for (const g of models.all()) g.dispose();
+			offRebuild();
+			grassAssets.dispose();
+			detail.dispose();
 			object.clear();
 		},
 	};
