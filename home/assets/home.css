@@ -1,59 +1,29 @@
-/* Accueil de f12.suns.red — direction « Nothing » de suns.red : grille de
-   points, mono en capitales, nomenclature entre parenthèses, un seul accent
-   rouge réservé aux états. Aucune ressource externe : la mono est une pile
-   système (Geist Mono seulement si elle est installée localement). */
+/* Accueil de f12.suns.red — écran titre : paysage en parallaxe plein écran,
+   titre qui se balance, projets en cartes bleu roi. Aucune ressource externe. */
 
-/* ---------- jetons ---------- */
+@font-face {
+  /* Fuzzy Bubbles Bold, licence OFL (fonts/OFL.txt) */
+  font-family: 'Fuzzy Bubbles';
+  src: url('fonts/fuzzy-bubbles-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
 
-/* Clair par défaut, quelle que soit la préférence système : le choix se fait
-   au bouton du pied de page et se garde sous `home.theme`. */
 :root {
-  color-scheme: light;
-
-  --bg: #eff0f1;
-  --ink: #14161a;
-  --dim: rgba(20, 22, 26, 0.52);
-  --faint: rgba(20, 22, 26, 0.34);
-  --line: rgba(20, 22, 26, 0.16);
-  --line-strong: rgba(20, 22, 26, 0.3);
-  --hover: rgba(255, 255, 255, 0.72);
-  --accent: #d11a11;
-  --dot: rgba(20, 22, 26, 0.16);
-
-  --mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-
-  /* Marges de page des repères d'imprimerie. Reprises par `.frame` : le bord
-     du contenu tombe sur l'axe vertical des croix. */
-  --xh: 13px;
-  --gx: clamp(1.1rem, 4vw, 2.6rem);
-  --gy: clamp(1.4rem, 4vh, 2.4rem);
-}
-
-/* Marges arrondies au pixel entier, sinon les traits d'1 px des repères
-   tombent sur des demi-pixels et les quatre coins ne se ressemblent plus.
-   La valeur brute au-dessus reste en secours sans `round()`. */
-@supports (top: round(1px, 1px)) {
-  :root {
-    --gx: round(clamp(1.1rem, 4vw, 2.6rem), 1px);
-    --gy: round(clamp(1.4rem, 4vh, 2.4rem), 1px);
-  }
-}
-
-:root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0e1013;
-  --ink: #e8e9ea;
-  --dim: rgba(232, 233, 234, 0.52);
-  --faint: rgba(232, 233, 234, 0.32);
-  --line: rgba(232, 233, 234, 0.14);
-  --line-strong: rgba(232, 233, 234, 0.28);
-  --hover: rgba(232, 233, 234, 0.05);
-  --accent: #ff3b2e;
-  --dot: rgba(232, 233, 234, 0.14);
-}
+  --ink: #fff;
+  --gold: #ffe14a;
+  --night: #0c0e2e;
 
-/* ---------- base ---------- */
+  /* Bleu roi, un rien vers le violet ; à peine translucide, le décor passe dessous. */
+  --panel: rgba(61, 68, 188, 0.9);
+  --panel-up: rgba(76, 84, 214, 0.94);
+  --panel-edge: #15174d;
+  --panel-rim: rgba(142, 152, 255, 0.42);
+
+  --font: 'Fuzzy Bubbles', 'Comic Sans MS', 'Chalkboard SE', ui-rounded, sans-serif;
+}
 
 *,
 *::before,
@@ -65,29 +35,48 @@
   display: none !important;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-}
-
 html {
+  background: #2a35e8;
+  /* Les grands écrans agrandissent le menu avec le décor. */
+  font-size: clamp(100%, min(1.5vh, 1.2vw), 160%);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
 body {
-  background: var(--bg);
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   color: var(--ink);
-  font-family: var(--mono);
-  font-size: 14px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+  font: 700 1rem/1.4 var(--font);
+  font-variant-ligatures: none;
   overflow-x: hidden;
 }
 
-p {
+h1,
+h2,
+h3,
+p,
+ul {
   margin: 0;
+  padding: 0;
+}
+
+/* Blanc cerné de noir : le trait passe sous le remplissage, les lettres
+   gardent leur graisse. */
+.menu,
+.corners {
+  -webkit-text-stroke: 0.24em #000;
+  paint-order: stroke fill;
+}
+
+/* Répété sur les liens : pour un lien visité, Chromium n'hérite pas la couleur
+   du trait d'un parent et retombe sur celle du texte (contour blanc). */
+.menu a,
+.corners a {
+  -webkit-text-stroke-color: #000;
 }
 
 .sr {
@@ -95,579 +84,255 @@ p {
   width: 1px;
   height: 1px;
   margin: -1px;
-  padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
 }
 
-/* Les <button> n'héritent pas de la fonte : sans ça, retour en Arial. */
-button {
-  font-family: var(--mono);
-}
+/* ---------- décor ---------- */
 
-/* ---------- feuille ---------- */
-
-.sheet {
-  position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.dots {
-  --dot-r: 1px;
-  --dot-edge: 1.3px;
-
+.scene,
+.scene canvas {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  color: var(--dot);
-  background-image: radial-gradient(currentColor var(--dot-r), transparent var(--dot-edge));
-  background-size: 44px 44px;
-}
-
-/* Repères d'imprimerie : boîte impaire, trait centré dessus (et non démarré
-   à son milieu), marges entières. */
-.xh {
-  position: absolute;
-  z-index: 1;
-  width: var(--xh);
-  height: var(--xh);
-  opacity: 0.4;
-  pointer-events: none;
-}
-.xh::before,
-.xh::after {
-  content: '';
-  position: absolute;
-  background: var(--ink);
-}
-.xh::before {
-  left: calc((var(--xh) - 1px) / 2);
-  top: 0;
-  bottom: 0;
-  width: 1px;
-}
-.xh::after {
-  top: calc((var(--xh) - 1px) / 2);
-  left: 0;
-  right: 0;
-  height: 1px;
-}
-.xh-tl { top: var(--gy); left: var(--gx); }
-.xh-tr { top: var(--gy); right: var(--gx); }
-.xh-bl { bottom: var(--gy); left: var(--gx); }
-.xh-br { bottom: var(--gy); right: var(--gx); }
-
-.frame {
-  position: relative;
-  z-index: 2;
-  width: min(1040px, 100%);
-  margin: 0 auto;
-  /* bord du contenu sur l'axe des croix : marge + demi-repère */
-  padding: calc(var(--gy) + var(--xh) + 1.6rem) calc(var(--gx) + (var(--xh) - 1px) / 2);
-  display: flex;
-  flex-direction: column;
-  gap: clamp(1.6rem, 5vh, 2.6rem);
-}
-
-/* ---------- en-tête ---------- */
-
-.head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.mark {
-  margin: 0;
-  line-height: 0;
-}
-
-/* 70 px de haut : une unité du viewBox vaut un pixel, pas de 10 px entiers. */
-.matrix {
-  display: block;
-  height: 70px;
-  width: auto;
-  aspect-ratio: 170 / 70;
-}
-/* Matrice éteinte à peine marquée : à pleine valeur de filet, les colonnes
-   d'écart se fondaient dans la grille et « F12 » ne se lisait plus. */
-.matrix .off {
-  fill: var(--line);
-  fill-opacity: 0.5;
-}
-.matrix .on {
-  fill: var(--ink);
-}
-
-.head-meta {
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--dim);
-  text-align: right;
-  line-height: 1.9;
-  font-variant-numeric: tabular-nums;
-}
-
-.num {
-  color: var(--ink);
-}
-
-/* Pas de flex ici : les espaces du séparateur « : » en bord d'élément flex
-   seraient supprimés. La pastille s'aligne en ligne. */
-.api .pip {
-  margin-right: 0.55rem;
-  vertical-align: 0;
-}
-
-/* État lisible sans lire : plein = en ligne, creux = hors ligne, creux qui
-   clignote = interrogation en cours. */
-.pip {
-  flex: 0 0 auto;
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  border: 1px solid var(--dim);
-}
-.api[data-api='online'] .pip {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.api[data-api='loading'] .pip {
-  animation: blink 1s steps(2, jump-none) infinite;
-}
-
-@keyframes blink {
-  from { opacity: 1; }
-  to { opacity: 0.25; }
-}
-
-/* ---------- tableau ---------- */
-
-.table {
-  --inset: 0.75rem;
-
-  display: flex;
-  flex-direction: column;
-}
-
-.colhead,
-.row {
-  display: grid;
-  grid-template-columns: 2.4rem 36px minmax(8rem, 0.85fr) minmax(0, 2fr) 6.6rem 36px;
-  align-items: center;
-  column-gap: 1rem;
-  padding-inline: var(--inset);
-}
-
-.colhead {
-  padding-bottom: 0.6rem;
-}
-
-/* > span : bat la spécificité des cellules si on y remet un jour des classes */
-.colhead > span {
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.row {
-  position: relative;
-  padding-block: 0.85rem;
-  border-top: 1px solid var(--line);
-  transition: background 0.16s ease;
-}
-.row:last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-/* :has(:focus-visible) et non :focus-within : après un clic souris le lien
-   garde le focus DOM, la ligne resterait éclairée. */
-.row:hover,
-.row:has(:focus-visible) {
-  background: var(--hover);
-}
-
-/* le filet rouge qui balaie le bord supérieur de la ligne */
-.row::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: -1px;
-  height: 1px;
-  width: 0;
-  background: var(--accent);
-  transition: width 0.3s ease;
-}
-.row:hover::before,
-.row:has(:focus-visible)::before {
   width: 100%;
+  height: 100vh;
+  height: 100lvh;
+}
+.scene {
+  z-index: -1;
+  user-select: none;
 }
 
-.c-ref {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+/* Pendant qu'on traîne le soleil, la page ne réagit plus : ni survol des
+   cartes, ni sélection de texte. */
+.is-grabbing {
+  user-select: none;
+}
+.is-grabbing body {
+  pointer-events: none;
 }
 
-.c-icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line);
-}
-.c-icon img {
-  display: block;
-  width: 24px;
-  height: 24px;
-}
+/* ---------- titre ---------- */
 
-/* Icône introuvable : une matrice 5×5 éteinte à sa place — un glyphe sans
-   motif dit « rien à afficher », sans inventer d'image. */
-.c-icon.is-missing img {
-  display: none;
-}
-.c-icon.is-missing::before {
-  content: '';
-  width: 23px;
-  height: 23px;
-  background-image: radial-gradient(var(--line) 1.4px, transparent 1.6px);
-  background-size: 5px 5px;
-  background-position: -1px -1px;
-}
-
-.c-name {
+.menu {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
+  align-items: center;
+  gap: clamp(0.75rem, 3vh, 2.25rem);
+  padding: clamp(1rem, 4vh, 3rem) clamp(1rem, 4vw, 2.5rem) 1rem;
 }
 
-/* Lien étiré : la ligne entière est cliquable. */
+.menu > section {
+  width: 100%;
+  margin-block: auto;
+}
+
+.title {
+  line-height: 0;
+  pointer-events: none;
+}
+
+/* Deux animations indépendantes sur deux propriétés distinctes. Les durées
+   (6,1 s et 9,7 s) n'ont pas de multiple commun proche : le gonflement et le
+   balancement ne retombent jamais en phase. */
+.logo {
+  width: min(30rem, 78vw, 52vh);
+  height: auto;
+  will-change: transform;
+  animation:
+    logo-grow 6.1s ease-in-out infinite alternate,
+    logo-tilt 9.7s ease-in-out -3.2s infinite alternate;
+}
+
+@keyframes logo-grow {
+  from { scale: 0.94; }
+  to { scale: 1.06; }
+}
+
+@keyframes logo-tilt {
+  from { rotate: -4.5deg; }
+  to { rotate: 4.5deg; }
+}
+
+/* ---------- panneaux ---------- */
+
+.panel {
+  background: var(--panel);
+  border: 2px solid var(--panel-edge);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 2px var(--panel-rim),
+    0 5px 0 rgba(8, 9, 40, 0.35);
+}
+
+.cards {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
+.card {
+  position: relative;
+  flex: 0 1 21rem;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1rem 1.15rem;
+  text-align: center;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+/* Cadre de tableau : 18 px de moulure, l'image remplit l'ouverture. */
+.frame {
+  border: 18px solid #a8742a;
+  border-image: url('frame.svg') 18 stretch;
+  background: #e9dcc0;
+  filter: drop-shadow(0 4px 0 rgba(8, 9, 40, 0.45));
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+/* Pas de miniature : le favicon du projet, posé sur la toile nue. */
+.frame.is-missing img {
+  object-fit: contain;
+  padding: 12%;
+}
+
+.name {
+  margin-top: 0.7rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Lien étiré : toute la carte est cliquable, miniature comprise. Le nom grossit
+   par .label et jamais par .hit : un `scale` sur le lien en ferait le bloc
+   conteneur de ::after, et la zone cliquable se réduirait au texte. */
 .hit {
   color: inherit;
   text-decoration: none;
-  font-size: 15px;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  overflow-wrap: anywhere;
+}
+.label {
+  display: inline-block;
+  transition: scale 0.12s ease-out;
 }
 .hit::after {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: 12px;
 }
 .hit:focus-visible {
   outline: none;
 }
-.row:has(.hit:focus-visible) {
-  box-shadow: inset 0 0 0 1px var(--accent);
+
+.desc {
+  margin-top: 0.3rem;
+  font-size: 0.95rem;
+  line-height: 1.42;
+  text-wrap: balance;
 }
 
-.c-path {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--faint);
-  overflow-wrap: anywhere;
+/* :has(:focus-visible) et non :focus-within : après un clic souris le lien
+   garde le focus, la carte resterait allumée. */
+.card:hover,
+.card:has(:focus-visible) {
+  background: var(--panel-up);
+  border-color: var(--gold);
+}
+.card:hover .name,
+.card:has(:focus-visible) .name {
+  color: var(--gold);
 }
 
-.c-desc {
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--dim);
-  overflow-wrap: break-word;
-}
-
-.c-date {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Le déclencheur visible : bordé au repos, plein encre au survol. */
-.c-go {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line-strong);
-  color: var(--dim);
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease;
-}
-.c-go svg {
-  display: block;
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  stroke-linecap: butt;
-  stroke-linejoin: miter;
-}
-.row:hover .c-go,
-.row:has(:focus-visible) .c-go {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
-}
-
-/* ---------- états : chargement, erreur, vide ---------- */
+/* ---------- états ---------- */
 
 .state {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 1rem 1.5rem;
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 0.6rem;
-  padding: 1.4rem var(--inset);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-size: 1.15rem;
 }
-
-/* Un chargement court ne clignote pas : l'état n'apparaît qu'après 250 ms. */
+/* Un chargement court ne clignote pas : le panneau n'apparaît qu'après 250 ms. */
 .state[data-state='loading'] {
   animation: appear 0.2s ease 0.25s both;
 }
 
 @keyframes appear {
   from { opacity: 0; }
-  to { opacity: 1; }
 }
-
-.state-code {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink);
-}
-
-.state[data-state='error'] .state-code::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.state-text {
-  font-size: 13px;
-  color: var(--dim);
-}
-
-/* Barre de cinq points qui s'allument tour à tour pendant l'interrogation. */
-.bar {
-  display: none;
-  gap: 3px;
-}
-.state[data-state='loading'] .bar {
-  display: inline-flex;
-}
-.bar i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--line);
-  animation: scan 1.2s linear infinite;
-}
-.bar i:nth-child(2) { animation-delay: 0.12s; }
-.bar i:nth-child(3) { animation-delay: 0.24s; }
-.bar i:nth-child(4) { animation-delay: 0.36s; }
-.bar i:nth-child(5) { animation-delay: 0.48s; }
-
-@keyframes scan {
-  0%, 30% { background: var(--ink); }
-  31%, 100% { background: var(--line); }
-}
-
-/* ---------- boutons ---------- */
 
 .btn {
   appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin: 0;
-  padding: 0.5rem 0.8rem;
+  padding: 0.2rem 0.6rem;
+  border: 0;
   background: none;
-  border: 1px solid var(--line-strong);
-  border-radius: 0;
-  color: var(--dim);
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease;
-}
-.btn:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-.btn:focus-visible {
-  outline: none;
-  color: var(--ink);
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--accent);
-}
-
-/* Réessayer : l'action de l'état d'erreur, pleine encre. */
-#retry {
-  margin-top: 0.3rem;
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
-}
-#retry:hover {
-  background: transparent;
-  color: var(--ink);
-}
-
-/* ---------- pied ---------- */
-
-.legend {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.theme {
-  border-color: var(--line);
-  color: var(--faint);
-}
-
-/* disque mi-rempli : il pivote au lieu de changer de forme */
-.theme-icon {
-  flex: 0 0 auto;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  background: linear-gradient(90deg, currentColor 0 50%, transparent 50% 100%);
-  transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.theme-icon.is-dark {
-  transform: rotate(180deg);
-}
-
-/* Signature : invisible au repos, révélée au survol et au focus clavier. */
-.sig {
   color: inherit;
-  text-decoration: none;
-  transition: color 0.18s ease;
+  font: inherit;
+  font-size: 1.4rem;
+  -webkit-text-stroke: inherit;
+  paint-order: inherit;
+  cursor: pointer;
 }
-.sig:hover,
-.sig:focus-visible {
-  color: var(--ink);
+.btn:hover,
+.btn:focus-visible,
+.link:hover,
+.link:focus-visible {
+  outline: none;
+  color: var(--gold);
+}
+.btn:focus-visible,
+.link:focus-visible {
   text-decoration: underline;
-  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.sig:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--accent);
+
+/* ---------- coins ---------- */
+
+.corners {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0.8rem 0.5rem;
+  font-size: 0.95rem;
+}
+.link {
+  color: inherit;
+  text-decoration: none;
 }
 
-/* ---------- responsive ---------- */
+/* ---------- mobile, mouvement ---------- */
 
-@media (max-width: 900px) {
-  /* La trame pèse plus lourd à valeur CSS égale sur écran dense : on allège
-     le point, pas le pas. */
-  .dots {
-    --dot-r: 0.7px;
-    --dot-edge: 1px;
+@media (max-width: 44rem) {
+  .card {
+    flex-basis: 24rem;
   }
 }
 
-@media (max-width: 760px) {
-  .colhead {
-    display: none;
-  }
-
-  /* Icône | titre | flèche, puis description et méta sous le titre. */
-  .row {
-    grid-template-columns: 36px auto minmax(0, 1fr) 36px;
-    grid-template-areas:
-      'icon name name go'
-      '.    desc desc desc'
-      '.    ref  date date';
-    column-gap: 0.85rem;
-    row-gap: 0.45rem;
-    padding-block: 0.95rem;
-  }
-  .c-icon { grid-area: icon; align-self: start; }
-  .c-name { grid-area: name; align-self: center; }
-  .c-go { grid-area: go; align-self: start; }
-  .c-desc { grid-area: desc; }
-  .c-ref { grid-area: ref; }
-  .c-date { grid-area: date; }
-}
-
-@media (max-width: 560px) {
-  .head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-  .head-meta {
-    text-align: left;
-  }
-  /* 56 px : pas de 8 px entiers */
-  .matrix {
-    height: 56px;
+@media (prefers-reduced-motion: no-preference) {
+  .card:hover .label,
+  .card:has(:focus-visible) .label {
+    scale: 1.1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row,
-  .row::before,
-  .c-go,
-  .btn,
-  .theme-icon,
-  .sig {
-    transition-duration: 0.01ms;
-  }
-  .bar i,
-  .api[data-api='loading'] .pip {
-    animation: none;
-  }
-  .bar i:first-child {
-    background: var(--ink);
+  .logo,
+  .state {
+    animation: none !important;
   }
 }

@@ -1,80 +1,43 @@
-// Accueil de f12.suns.red : textes fr/en, bascule de thème, liste des projets
-// lue sur GET /api/projects (format dans CONTRACT.md, à la racine du dépôt).
+// Accueil de f12.suns.red : textes fr/en et cartes des projets, lues sur
+// GET /api/projects (format dans CONTRACT.md, à la racine du dépôt).
 //
 // La langue est posée sur <html lang> par le script inline de index.html,
 // avant le premier paint (fr si navigator.language commence par « fr »,
 // anglais sinon). Ce fichier se contente de la relire.
-//
-// Stockage : une seule clé, `home.theme` (« light » | « dark »).
 
 (() => {
   'use strict';
 
-  const root = document.documentElement;
-  const lang = root.lang === 'fr' ? 'fr' : 'en';
+  const lang = document.documentElement.lang === 'fr' ? 'fr' : 'en';
 
   // ---------- textes ----------
 
   const DICT = {
     en: {
       'meta.description': 'F12 — a directory of creations on suns.red: small apps, games and experiments.',
-      sep: ': ',
-      'head.kicker': 'Directory of creations',
-      'head.entries': 'Entries',
-      'head.api': 'API',
-      'api.loading': 'Loading',
-      'api.online': 'Online',
-      'api.offline': 'Offline',
-      'table.label': 'Projects',
-      'col.ref': 'Ref',
-      'col.project': 'Project',
-      'col.description': 'Description',
-      'col.date': 'Date',
-      'state.loading.code': '(Loading)',
-      'state.loading.text': 'Reading /api/projects…',
-      'state.error.code': '(Error) {detail}',
-      'state.error.text': 'The project list could not be loaded.',
-      'state.empty.code': '(Empty)',
-      'state.empty.text': 'No public project for now.',
+      'list.label': 'Projects',
+      'state.loading': 'Loading…',
+      'state.error': 'The project list could not be loaded ({detail}).',
+      'state.empty': 'No public project for now.',
       'state.retry': 'Retry',
-      'detail.network': 'Network',
-      'detail.timeout': 'Timeout',
-      'detail.format': 'Format',
+      'detail.network': 'network',
+      'detail.timeout': 'timeout',
+      'detail.format': 'unexpected format',
       'detail.http': 'HTTP {code}',
-      'theme.label': 'Theme',
-      'theme.light': 'Light',
-      'theme.dark': 'Dark',
-      'theme.toggle': '— toggle',
+      'foot.kicker': 'Directory of creations',
     },
     fr: {
       'meta.description': 'F12 — répertoire de créations sur suns.red : petites applis, jeux et expériences.',
-      sep: ' : ',
-      'head.kicker': 'Répertoire de créations',
-      'head.entries': 'Entrées',
-      'head.api': 'API',
-      'api.loading': 'Interrogation',
-      'api.online': 'En ligne',
-      'api.offline': 'Hors ligne',
-      'table.label': 'Projets',
-      'col.ref': 'Réf',
-      'col.project': 'Projet',
-      'col.description': 'Description',
-      'col.date': 'Date',
-      'state.loading.code': '(Chargement)',
-      'state.loading.text': 'Lecture de /api/projects…',
-      'state.error.code': '(Erreur) {detail}',
-      'state.error.text': 'Impossible de charger la liste des projets.',
-      'state.empty.code': '(Vide)',
-      'state.empty.text': 'Aucun projet public pour l’instant.',
+      'list.label': 'Projets',
+      'state.loading': 'Chargement…',
+      'state.error': 'Impossible de charger la liste des projets ({detail}).',
+      'state.empty': 'Aucun projet public pour l’instant.',
       'state.retry': 'Réessayer',
-      'detail.network': 'Réseau',
-      'detail.timeout': 'Délai dépassé',
-      'detail.format': 'Format',
+      'detail.network': 'réseau',
+      'detail.timeout': 'délai dépassé',
+      'detail.format': 'format inattendu',
       'detail.http': 'HTTP {code}',
-      'theme.label': 'Thème',
-      'theme.light': 'Clair',
-      'theme.dark': 'Sombre',
-      'theme.toggle': '— basculer',
+      'foot.kicker': 'Répertoire de créations',
     },
   };
 
@@ -86,55 +49,18 @@
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-content]')) el.setAttribute('content', t(el.dataset.i18nContent));
 
-  const $ = (id) => document.getElementById(id);
-
-  // ---------- thème ----------
-
-  const themeBtn = $('theme');
-  const themeIcon = themeBtn.querySelector('.theme-icon');
-  const themeLabel = $('theme-label');
-
-  function paintTheme() {
-    const dark = root.dataset.theme === 'dark';
-    themeIcon.classList.toggle('is-dark', dark);
-    themeLabel.textContent = t('theme.label') + t('sep') + t(dark ? 'theme.dark' : 'theme.light');
-  }
-
-  themeBtn.addEventListener('click', () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#0e1013' : '#eff0f1');
-    try {
-      localStorage.setItem('home.theme', next);
-    } catch {
-      /* stockage indisponible : le choix vaut pour la page */
-    }
-    paintTheme();
-  });
-
-  paintTheme();
-
   // ---------- projets ----------
 
   const SLUG = /^[a-z0-9][a-z0-9-]{0,31}$/;
-  const DATE = /^\d{4}-\d{2}-\d{2}$/;
   const TIMEOUT_MS = 8000;
 
+  const $ = (id) => document.getElementById(id);
   const list = $('list');
   const state = $('state');
-  const stateCode = $('state-code');
   const stateText = $('state-text');
   const retry = $('retry');
-  const count = $('count');
-  const api = $('api');
-  const apiLabel = $('api-label');
 
-  class LoadError extends Error {
-    constructor(detail) {
-      super(detail);
-      this.detail = detail;
-    }
-  }
+  class LoadError extends Error {}
 
   /** Texte d'une description : `{fr, en}` dans la langue de la page, repli anglais puis français. */
   function pickText(value) {
@@ -146,7 +72,7 @@
 
   /**
    * Une entrée de l'API, vérifiée champ par champ. Le slug suit la règle du
-   * contrat (il compose l'URL de l'icône) ; l'URL n'est acceptée que comme
+   * contrat (il compose l'URL de la miniature) ; l'URL n'est acceptée que comme
    * chemin du même site — `//hôte` et `/\hôte` partiraient ailleurs.
    */
   function normalize(p) {
@@ -156,7 +82,6 @@
       slug,
       title: typeof p.title === 'string' && p.title.trim() ? p.title.trim() : slug,
       description: pickText(p.description),
-      date: typeof p.date === 'string' && DATE.test(p.date) ? p.date : '',
       url: typeof p.url === 'string' && /^\/(?![/\\])/.test(p.url) ? p.url : `/${slug}/`,
     };
   }
@@ -192,20 +117,6 @@
     return projects;
   }
 
-  const pad = (n) => String(n).padStart(2, '0');
-
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-
-  /** Flèche dessinée plutôt que prise à la fonte : → n'a pas la même chasse d'une pile mono à l'autre. */
-  function arrow() {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 10 10');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', 'M0 4.5H9M5 0.5 9 4.5 5 8.5');
-    svg.append(path);
-    return svg;
-  }
-
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -213,52 +124,42 @@
     return node;
   }
 
-  function row(p, i) {
-    const li = el('li', 'row');
+  function card(p) {
+    const li = el('li', 'panel card');
 
-    const ref = el('span', 'c-ref', `[${pad(i + 1)}]`);
-    ref.setAttribute('aria-hidden', 'true');
-
-    const icon = el('span', 'c-icon');
-    icon.setAttribute('aria-hidden', 'true');
-    const img = new Image(24, 24);
+    const frame = el('div', 'frame');
+    const img = new Image(720, 450);
     img.alt = '';
     img.decoding = 'async';
-    img.loading = 'lazy';
-    img.addEventListener('error', () => icon.classList.add('is-missing'), { once: true });
-    img.src = `/${p.slug}/favicon.svg`;
-    icon.append(img);
+    img.addEventListener(
+      'error',
+      () => {
+        frame.classList.add('is-missing');
+        img.src = `/${p.slug}/favicon.svg`;
+      },
+      { once: true },
+    );
+    img.src = `/assets/thumbs/${p.slug}.webp`;
+    frame.append(img);
 
-    const name = el('span', 'c-name');
-    const link = el('a', 'hit', p.title);
+    const name = el('h3', 'name');
+    const link = el('a', 'hit');
     link.href = p.url;
-    const path = el('span', 'c-path', p.url);
-    path.setAttribute('aria-hidden', 'true');
-    name.append(link, path);
+    link.append(el('span', 'label', p.title));
+    name.append(link);
 
-    const desc = el('p', 'c-desc', p.description);
-    desc.id = `desc-${p.slug}`;
-    if (p.description) link.setAttribute('aria-describedby', desc.id);
-
-    const date = el('time', 'c-date', p.date);
-    if (p.date) date.dateTime = p.date;
-
-    const go = el('span', 'c-go');
-    go.setAttribute('aria-hidden', 'true');
-    go.append(arrow());
-
-    li.append(ref, icon, name, desc, date, go);
+    li.append(frame, name);
+    if (p.description) {
+      const desc = el('p', 'desc', p.description);
+      desc.id = `desc-${p.slug}`;
+      link.setAttribute('aria-describedby', desc.id);
+      li.append(desc);
+    }
     return li;
   }
 
-  function setApi(mode) {
-    api.dataset.api = mode;
-    apiLabel.textContent = t(`api.${mode}`);
-  }
-
-  function showState(kind, code, text) {
+  function showState(kind, text) {
     state.dataset.state = kind;
-    stateCode.textContent = code;
     stateText.textContent = text;
     retry.hidden = kind !== 'error';
     state.hidden = false;
@@ -269,31 +170,25 @@
 
   async function load({ fromRetry = false } = {}) {
     const id = ++seq;
-    setApi('loading');
-    count.textContent = '[--]';
-    showState('loading', t('state.loading.code'), t('state.loading.text'));
+    showState('loading', t('state.loading'));
 
     let projects;
     try {
       projects = await fetchProjects();
     } catch (err) {
       if (id !== seq) return;
-      setApi('offline');
-      showState('error', t('state.error.code', { detail: err instanceof LoadError ? err.detail : t('detail.network') }), t('state.error.text'));
+      showState('error', t('state.error', { detail: err instanceof LoadError ? err.message : t('detail.network') }));
       if (fromRetry) retry.focus();
       return;
     }
     if (id !== seq) return;
 
-    setApi('online');
-    count.textContent = `[${pad(projects.length)}]`;
-
     if (projects.length === 0) {
-      showState('empty', t('state.empty.code'), t('state.empty.text'));
+      showState('empty', t('state.empty'));
       return;
     }
 
-    list.replaceChildren(...projects.map(row));
+    list.replaceChildren(...projects.map(card));
     list.hidden = false;
     state.hidden = true;
   }

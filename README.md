@@ -26,7 +26,8 @@ n'apparaissent nulle part. Un seul serveur .NET sert tout le domaine.
 
 1. Créer `projects/<slug>/`. Le projet doit marcher servi sous `/<slug>/` et avoir un `favicon.svg`
    à la racine de sa sortie.
-2. Ajouter son entrée dans `projects.json`.
+2. Ajouter son entrée dans `projects.json`, et sa miniature dans `home/assets/thumbs/<slug>.webp`
+   (720×450 ; sans elle, l'accueil encadre le favicon).
 3. `.\deploy.ps1 -ContentOnly` (ou `-Stage` pour essayer en local d'abord).
 
 **Attention : `unlisted/` n'est ni dans git ni sauvegardé ailleurs.** Ce dossier local est la
