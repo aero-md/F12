@@ -4,6 +4,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using F12;
+using F12.Projects.Monopepsi;
 using F12.Sites;
 using F12.Unlisted;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -30,6 +31,8 @@ builder.Services.AddControllers().AddJsonOptions(j =>
     // Accents et « × » en clair (lisible au curl) ; < > & ' restent échappés.
     j.JsonSerializerOptions.Encoder = JavaScriptEncoder.Create(UnicodeRanges.All));
 
+builder.Services.AddMonopepsi();
+
 var app = builder.Build();
 
 var paths = app.Services.GetRequiredService<SitePaths>();
@@ -47,6 +50,7 @@ app.Use((ctx, next) => router.Invoke(ctx, next));
 
 app.UseRouting();
 app.MapControllers();
+app.MapMonopepsi();
 app.MapFallback("/api/{**rest}", () => TypedResults.Problem(statusCode: StatusCodes.Status404NotFound));
 
 app.Run();

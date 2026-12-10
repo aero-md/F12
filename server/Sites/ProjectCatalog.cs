@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace F12.Sites;
 
 /// <summary>Projet public, tel que le serveur le connaît (les champs build du manifeste sont ignorés).</summary>
-public sealed record Project(string Slug, string Title, IReadOnlyDictionary<string, string> Description, string Date, bool Spa);
+public sealed record Project(string Slug, string Title, IReadOnlyDictionary<string, string> Description, string Date, bool Spa, bool Listed = true);
 
 /// <summary>
 /// Lit projects.json et le relit dès que le fichier change (date ou taille) : un déploiement de
@@ -89,7 +89,7 @@ public sealed partial class ProjectCatalog(SitePaths paths, ILogger<ProjectCatal
                 log.LogWarning("Projet ignoré : slug « {Slug} » invalide, réservé ou en double", slug);
                 continue;
             }
-            var project = new Project(slug, p.Title ?? slug, p.Description ?? new Dictionary<string, string>(), p.Date ?? "", p.Spa);
+            var project = new Project(slug, p.Title ?? slug, p.Description ?? new Dictionary<string, string>(), p.Date ?? "", p.Spa, p.Listed);
             if (!Directory.Exists(paths.Site(slug)))
                 log.LogWarning("Projet {Slug} : dossier {Dir} absent, ses pages répondront 404", slug, paths.Site(slug));
             list.Add(project);
@@ -112,5 +112,6 @@ public sealed partial class ProjectCatalog(SitePaths paths, ILogger<ProjectCatal
         public Dictionary<string, string>? Description { get; set; }
         public string? Date { get; set; }
         public bool Spa { get; set; }
+        public bool Listed { get; set; } = true;
     }
 }

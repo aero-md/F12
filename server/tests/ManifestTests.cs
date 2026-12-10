@@ -36,6 +36,25 @@ public sealed class ManifestTests
     }
 
     [Fact]
+    public async Task Unlisted_project_is_served_but_absent_from_the_list()
+    {
+        using var site = new TestSite();
+        using var factory = new F12Factory(site);
+        var http = factory.Client();
+        site.Write("sites/quiet/index.html", "QUIET");
+        site.Write("projects.json", """
+            { "projects": [
+              { "slug": "win7", "title": "Win7", "date": "2026-03-04" },
+              { "slug": "quiet", "title": "Quiet", "date": "2026-12-10", "listed": false }
+            ] }
+            """);
+        Touch(site);
+
+        Assert.Equal(["win7"], await Slugs(http));
+        Assert.Equal("QUIET", await (await http.GetAsync("/quiet/")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Missing_manifest_means_no_project()
     {
         using var site = new TestSite(withManifest: false);

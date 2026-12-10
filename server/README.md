@@ -26,7 +26,8 @@ server/
   Unlisted/Guard.cs          verrou anti-bruteforce et empreinte du client
   Unlisted/UnlistedPages.cs  recherche d'une page par identifiant
   Api/ProjectsController.cs  GET /api/projects
-  Projects/<Slug>/           contrôleurs d'API d'un projet (aucun pour l'instant)
+  Projects/<Slug>/           API d'un projet
+  Projects/Monopepsi/        jeu de plateau en ligne : règles (Game), salons (Room), hub SignalR
   f12.service                unité systemd
   appsettings.json           réglages (port, racines, verrou)
   tests/                     tests xUnit (projet séparé, ni compilé ni publié avec le serveur)
@@ -99,6 +100,8 @@ l'extraction (`touch`), parce que `tar` garde celle du PC.
 
 Un manifeste illisible laisse en place la dernière version valide (erreur dans le journal). Une
 entrée invalide (slug non conforme, réservé ou en double) est ignorée avec un avertissement.
+Un projet `"listed": false` est servi normalement mais absent de `/api/projects`, donc de l'accueil.
+
 `/api/projects` ne renvoie que `slug`, `title`, `description`, `date` et `url`, jamais `spa` ni
 `build`.
 
@@ -137,7 +140,10 @@ Règles :
   `f12.service`).
 - Chaque API a ses tests dans `server/tests/`.
 
-Aucun projet n'a d'API aujourd'hui. On n'en crée pas sans besoin réel.
+On n'en crée pas sans besoin réel. Monopepsi est le premier projet à en avoir une : un hub SignalR
+sur `/api/monopepsi/hub`, sans contrôleur. Ses parties vivent en mémoire, donc un redémarrage du
+service les efface. Le serveur n'y connaît que des identifiants : les noms et les textes du jeu
+restent dans le repo (privé) du front.
 
 ## Ajouter un projet public
 

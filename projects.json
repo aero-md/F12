@@ -44,6 +44,23 @@
         "command": "bun run build",
         "output": "../nightroad/build"
       }
+    },
+    {
+      "slug": "monopepsi",
+      "title": "Monopepsi",
+      "description": {
+        "fr": "Un jeu de plateau en ligne, de 2 à 6 joueurs.",
+        "en": "An online board game for 2 to 6 players."
+      },
+      "date": "2026-12-10",
+      "spa": false,
+      "listed": false,
+      "repo": "https://github.com/aero-md/monopepsi.git",
+      "build": {
+        "cwd": "../monopepsi",
+        "command": "bun run build",
+        "output": "../monopepsi/build"
+      }
     }
   ]
 }
