@@ -28,7 +28,7 @@ n'apparaissent nulle part. Un seul serveur .NET sert tout le domaine.
    à la racine de sa sortie.
 2. Ajouter son entrée dans `projects.json`, et sa miniature dans `home/assets/thumbs/<slug>.webp`
    (720×450 ; sans elle, l'accueil encadre le favicon).
-3. `.\deploy.ps1 -ContentOnly` (ou `-Stage` pour essayer en local d'abord).
+3. `just serve` pour essayer en local, puis `.\deploy.ps1 -ContentOnly`.
 
 **Attention : `unlisted/` n'est ni dans git ni sauvegardé ailleurs.** Ce dossier local est la
 seule source des pages secrètes, la prod n'en a qu'une copie.

@@ -10,6 +10,9 @@ public sealed class F12Options
     /// <summary>Racine du site : contient home/, sites/&lt;slug&gt;/ et projects.json.</summary>
     public string Root { get; set; } = "/srv/f12";
 
+    /// <summary>Racine des projets publics. Vide : &lt;Root&gt;/sites.</summary>
+    public string? SitesRoot { get; set; }
+
     /// <summary>Racine des pages non listées. Vide : &lt;Root&gt;/unlisted.</summary>
     public string? UnlistedRoot { get; set; }
 
@@ -56,7 +59,9 @@ public sealed class SitePaths
         var o = options.Value;
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(o.Root));
         Home = Path.Combine(Root, "home");
-        Sites = Path.Combine(Root, "sites");
+        Sites = string.IsNullOrWhiteSpace(o.SitesRoot)
+            ? Path.Combine(Root, "sites")
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(o.SitesRoot));
         Manifest = Path.Combine(Root, "projects.json");
         Unlisted = string.IsNullOrWhiteSpace(o.UnlistedRoot)
             ? Path.Combine(Root, "unlisted")

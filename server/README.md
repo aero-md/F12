@@ -87,6 +87,7 @@ variable d'environnement (`F12__Root=…`).
 | Clé | Défaut | Rôle |
 |---|---|---|
 | `Root` | dossier de prod | contient `home/`, `sites/` et `projects.json` |
+| `SitesRoot` | `<Root>/sites` | dossier des projets publics construits |
 | `UnlistedRoot` | `<Root>/unlisted` | dossier des pages non listées |
 | `MaxRequestBodySize` | `65536` | corps de requête maximal, en octets, pour les API. Le formulaire de `/unlisted` reste limité à 4 Kio |
 | `Lock:*` | voir « Verrouillage » | verrou de `/unlisted` |
@@ -260,10 +261,12 @@ s'applique maintenant quel que soit le nombre d'échecs.
 ## Développement local
 
 ```powershell
-.\deploy.ps1 -Stage                     # à la racine du dépôt : assemble out/ (sans unlisted/)
-dotnet run --project server -- --F12:Root=E:\Dev\F12\out --F12:UnlistedRoot=E:\Dev\F12\unlisted
-# http://127.0.0.1:5310/
+just serve    # http://127.0.0.1:5310/, ouvert dans le navigateur
+just stage    # reconstruit les projets dans out/sites
 ```
+
+`just serve` sert `home/`, `projects.json` et `unlisted/` depuis le dépôt : recharger la page suffit.
+Les projets viennent de `out/sites`, construit au premier lancement.
 
 `dotnet run` prend `server/` comme dossier de travail : donner des chemins absolus. Pour tester
 la progression du verrou, ajouter `--F12:Lock:BaseLock=00:00:03` (3 s, puis 6 s, 12 s…). On
